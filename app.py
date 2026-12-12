@@ -11,6 +11,7 @@ import streamlit as st
 
 
 ROOT = Path(__file__).resolve().parent
+DATA_DIR = ROOT / "data"
 COUNTIES = [
     "新北市", "臺北市", "桃園市", "臺中市", "臺南市", "高雄市", "基隆市", "新竹市",
     "嘉義市", "新竹縣", "苗栗縣", "彰化縣", "南投縣", "雲林縣", "嘉義縣", "屏東縣",
@@ -36,7 +37,7 @@ st.set_page_config(page_title="台灣出生率因素整合視覺化", layout="wi
 
 @st.cache_data
 def load_map_data():
-    data = pd.read_csv(ROOT / "birth_rate_map_data.csv", encoding="utf-8-sig")
+    data = pd.read_csv(DATA_DIR / "birth_rate_map_data.csv", encoding="utf-8-sig")
     for column in ("year", "month", "births", "male_births", "female_births"):
         data[column] = pd.to_numeric(data[column], errors="raise")
     for column in ("crude_birth_rate_permille", "longitude", "latitude"):
@@ -46,7 +47,7 @@ def load_map_data():
 
 @st.cache_data
 def load_fertile_data():
-    data = pd.read_csv(ROOT / "可生育女性資料.csv", encoding="utf-8-sig")
+    data = pd.read_csv(DATA_DIR / "可生育女性資料.csv", encoding="utf-8-sig")
     data["fertile_ratio_pct"] = data["fertile_women"] / data["mid_year_population"] * 100
     data["other_ratio_pct"] = 100 - data["fertile_ratio_pct"]
     return data
@@ -54,7 +55,7 @@ def load_fertile_data():
 
 @st.cache_data
 def load_house_data():
-    data = pd.read_csv(ROOT / "106至114年_各縣市房價所得比_長表(Streamlit專用).csv", encoding="utf-8-sig")
+    data = pd.read_csv(DATA_DIR / "106至114年_各縣市房價所得比_長表(Streamlit專用).csv", encoding="utf-8-sig")
     data["西元年"] = pd.to_numeric(data["西元年"], errors="coerce")
     return data
 
@@ -82,7 +83,7 @@ def load_house_birth_data():
 
 @st.cache_data
 def load_wage_data(modified_time):
-    path = ROOT / "縣市工資與物價.xlsx"
+    path = DATA_DIR / "縣市工資與物價.xlsx"
     wages = pd.read_excel(path, sheet_name="縣市提繳工資", usecols="A:C")
     wages.columns = ["年度", "縣市", "名目工資"]
     prices = pd.read_excel(path, sheet_name="年度CPI", usecols="A:B")
@@ -96,7 +97,7 @@ def load_wage_data(modified_time):
 
 @st.cache_data
 def load_age_data():
-    data = pd.read_csv(ROOT / "fertility_rate.csv", skiprows=9, nrows=8, encoding="utf-8-sig")
+    data = pd.read_csv(DATA_DIR / "fertility_rate.csv", skiprows=9, nrows=8, encoding="utf-8-sig")
     data.columns = ["推估情境", "年齡"] + list(data.columns[2:])
     data = data.iloc[1:].reset_index(drop=True)
     data = data[data["年齡"].notna()].copy()
@@ -108,7 +109,7 @@ def load_age_data():
 
 @st.cache_data
 def load_marriage_data():
-    data_dir = ROOT / "marriage_data"
+    data_dir = DATA_DIR / "marriage_data"
     return (
         pd.read_csv(data_dir / "national_annual.csv"),
         pd.read_csv(data_dir / "birth_legitimacy.csv"),
@@ -179,7 +180,7 @@ def county_house(county):
 
 
 def county_wages(county):
-    path = ROOT / "縣市工資與物價.xlsx"
+    path = DATA_DIR / "縣市工資與物價.xlsx"
     if not path.exists():
         return pd.DataFrame()
     data = load_wage_data(path.stat().st_mtime_ns)
@@ -675,9 +676,9 @@ def render_fertile():
 
 def render_wages():
     st.markdown(f"## 台灣各縣市實質月提繳工資")
-    path = ROOT / "縣市工資與物價.xlsx"
+    path = DATA_DIR / "縣市工資與物價.xlsx"
     if not path.exists():
-        st.error("請將「縣市工資與物價.xlsx」放在 app.py 的同一個資料夾。")
+        st.error("找不到資料檔「data/縣市工資與物價.xlsx」。")
         return
     data = load_wage_data(path.stat().st_mtime_ns)
     default_counties = [name for name in ["臺北市", "新竹市"] if name in data["縣市"].unique()]
