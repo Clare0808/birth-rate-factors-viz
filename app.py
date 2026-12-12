@@ -17,16 +17,21 @@ COUNTIES = [
     "宜蘭縣", "花蓮縣", "臺東縣", "澎湖縣", "金門縣", "連江縣",
 ]
 PAGES = ["首頁", "出生率", "房價", "可生育女性人口", "實質薪資", "結婚率", "各年齡段生育比例"]
-COLORS = {"birth": "#e76f51", "fertile": "#2a9d8f", "house": "#457b9d", "wage": "#7353ba", "marriage": "#f4a261"}
-C_MARRY = "#257de0"
-C_BIRTH = "#f47230"
-C_THIRD = "#00b894"
-C_GRAY = "#9c9c9c"
-BLUE_SEQ = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
+COLORS = {"birth": "#E94F92", "fertile": "#8056C8", "house": "#4BB9DD", "wage": "#8B5ACB", "marriage": "#F4A62A"}
+C_MARRY = "#8056C8"
+C_BIRTH = "#E94F92"
+C_THIRD = "#F4A62A"
+C_GRAY = "#9AA2B1"
+BLUE_SEQ = ["#F8C9DE", "#EF9CC2", "#E56FA9", "#C25EAE", "#9865C7", "#6F55BD"]
+PAPER = "#FFFFFF"
+PAGE_BG = "#FCECF4"
+INK = "#30384A"
+MUTED = "#858B99"
+GRID = "#ECEEF3"
 FONT = "Noto Sans TC, Microsoft JhengHei, PingFang TC, WenQuanYi Zen Hei, sans-serif"
 DRAGON_YEARS = [1976, 1988, 2000, 2012, 2024]
 
-st.set_page_config(page_title="台灣出生率因素整合視覺化", page_icon="📊", layout="wide")
+st.set_page_config(page_title="台灣出生率因素整合視覺化", layout="wide")
 
 
 @st.cache_data
@@ -117,12 +122,50 @@ def chart_layout(fig, height=300):
         margin=dict(l=18, r=14, t=36, b=18),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         hovermode="x unified",
-        plot_bgcolor="white",
-        paper_bgcolor="white",
+        font=dict(family=FONT, color=INK),
+        plot_bgcolor=PAPER,
+        paper_bgcolor=PAPER,
     )
-    fig.update_xaxes(showgrid=False, linecolor="#d8dee8")
-    fig.update_yaxes(gridcolor="#edf0f4", zeroline=False)
+    fig.update_xaxes(showgrid=False, linecolor="#E2E5EC", tickfont=dict(color=MUTED), title_font=dict(color=INK))
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=INK))
     return fig
+
+
+def pink_table_header(styler):
+    return styler.set_table_styles(
+        [{"selector": "th", "props": [
+            ("background-color", COLORS["birth"]),
+            ("color", "#FFFFFF"),
+            ("font-weight", "600"),
+        ]}],
+        overwrite=False,
+    )
+
+
+def render_read_tip(explanation):
+    tooltip_text = html.escape(explanation.replace("**", ""))
+    st.markdown(
+        '<div class="marriage-chart-heading">'
+        '<span class="marriage-read-tip" tabindex="0" role="button" aria-label="怎麼讀">'
+        '<span class="marriage-read-tip-icon">?</span>'
+        f'<span class="marriage-read-tip-bubble"><strong>怎麼讀：</strong> {tooltip_text}</span>'
+        '</span></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_home_heading(title, explanation, heading_class="home-map-heading"):
+    title = html.escape(title)
+    tooltip_text = html.escape(explanation.replace("**", ""))
+    st.markdown(
+        f'<div class="home-inline-heading {heading_class}">'
+        f'<h4>{title}</h4>'
+        '<span class="marriage-read-tip" tabindex="0" role="button" aria-label="怎麼讀">'
+        '<span class="marriage-read-tip-icon">?</span>'
+        f'<span class="marriage-read-tip-bubble"><strong>怎麼讀：</strong> {tooltip_text}</span>'
+        '</span></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def county_fertile(county):
@@ -149,7 +192,7 @@ def age_rate_fig(height=230):
     years = [year for year in years if year in data.columns]
     long = data.melt(id_vars="年齡", value_vars=years, var_name="年份", value_name="生育率")
     fig = px.line(long, x="年齡", y="生育率", color="年份", markers=True,
-                  color_discrete_sequence=["#9dc8f7", "#6aabf1", "#2370cd", "#e76f51"])
+                  color_discrete_sequence=["#4BB9DD", "#F4A62A", "#8B5ACB", COLORS["birth"]])
     fig.update_yaxes(title="每千名婦女（‰）")
     fig.update_xaxes(title="年齡層")
     return chart_layout(fig, height)
@@ -165,7 +208,7 @@ def marriage_fig(height=230, data=None):
     return chart_layout(fig, height)
 
 
-def county_fertile_fig(county, height=230, year_range=None):
+def county_fertile_fig(county, height=230, year_range=None, show_legend=True, show_title=True):
     data = county_fertile(county)
     if year_range is not None:
         data = data[data["year"].between(*year_range)]
@@ -174,45 +217,46 @@ def county_fertile_fig(county, height=230, year_range=None):
         go.Scatter(
             x=data["year"], y=data["fertile_ratio_pct"],
             name="可生育女性佔總人口比例 (%)", mode="lines", stackgroup="pop_share",
-            fillcolor="rgba(42, 157, 143, 0.38)", line=dict(color="#2a9d8f", width=2.5),
+            fillcolor="rgba(128, 86, 200, 0.28)", line=dict(color=COLORS["fertile"], width=2.5),
         ), secondary_y=False,
     )
     fig.add_trace(
         go.Scatter(
             x=data["year"], y=data["other_ratio_pct"], name="其他人口佔比 (%)",
-            mode="lines", stackgroup="pop_share", fillcolor="rgba(255, 255, 255, 0.05)",
-            line=dict(color="rgba(255, 255, 255, 0.15)", width=1),
+            mode="lines", stackgroup="pop_share", fillcolor="rgba(75, 185, 221, 0.08)",
+            line=dict(color="rgba(75, 185, 221, 0.20)", width=1),
         ), secondary_y=False,
     )
     fig.add_trace(
         go.Scatter(
             x=data["year"], y=data["birth_rate_permille"], name="出生率 (‰)",
             mode="lines+markers+text", text=[f"{value:.2f}" for value in data["birth_rate_permille"]],
-            textposition="top center", textfont=dict(color="#f4a261", size=11),
-            line=dict(color="#e76f51", width=3),
-            marker=dict(size=9, color="#e76f51", line=dict(color="#0e1117", width=1.5)),
+            textposition="top center", textfont=dict(color="#C43F79", size=11),
+            line=dict(color=COLORS["birth"], width=3),
+            marker=dict(size=9, color=COLORS["birth"], line=dict(color=PAPER, width=1.5)),
         ), secondary_y=True,
     )
     fig.update_layout(
-        template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-        title=dict(text=f"<b>{county}｜歷年可生育女性人口佔比與出生率趨勢 (2016–2025)</b>",
-                   font=dict(size=1, color="#fafafa")),
+        template="plotly_white", paper_bgcolor=PAPER, plot_bgcolor=PAPER,
+        title=(dict(text=f"<b>{county}｜歷年可生育女性人口佔比與出生率趨勢 (2016–2025)</b>",
+                    font=dict(size=1, color=INK)) if show_title else None),
         hovermode="x unified",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
-                    font=dict(size=12, color="#d1d5db")),
-        margin=dict(l=20, r=20, t=70, b=20), height=height,
+                    font=dict(size=12, color=MUTED)),
+        showlegend=show_legend,
+        margin=dict(l=20, r=20, t=70 if show_title else 16, b=20), height=height,
     )
     fig.update_xaxes(title_text="年份", dtick=1, showgrid=True,
-                     gridcolor="rgba(255, 255, 255, 0.08)", zeroline=False)
+                     gridcolor=GRID, zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=INK))
     fig.update_yaxes(title_text="人口結構佔比 (%)", range=[0, 100],
-                     title_font=dict(color="#2a9d8f"), tickfont=dict(color="#2a9d8f"),
-                     showgrid=True, gridcolor="rgba(255, 255, 255, 0.08)", secondary_y=False)
-    fig.update_yaxes(title_text="出生率 (‰)", title_font=dict(color="#e76f51"),
-                     tickfont=dict(color="#e76f51"), showgrid=False, secondary_y=True)
+                     title_font=dict(color=COLORS["fertile"]), tickfont=dict(color=COLORS["fertile"]),
+                     showgrid=True, gridcolor=GRID, secondary_y=False)
+    fig.update_yaxes(title_text="出生率 (‰)", title_font=dict(color=COLORS["birth"]),
+                     tickfont=dict(color=COLORS["birth"]), showgrid=False, secondary_y=True)
     return fig
 
 
-def wage_chart_spec(selected, height=380):
+def wage_chart_spec(selected, height=380, show_legend=True):
     return {
         "mark": {"type": "line", "point": True},
         "height": height,
@@ -220,13 +264,22 @@ def wage_chart_spec(selected, height=380):
             "x": {"field": "年度", "type": "ordinal", "title": "年度"},
             "y": {"field": "實質工資", "type": "quantitative",
                   "title": "元／月（2021 年幣值）", "scale": {"zero": False}},
-            "color": {"field": "縣市", "type": "nominal", "sort": selected},
+            "color": {"field": "縣市", "type": "nominal", "sort": selected,
+                      "scale": {"range": ["#8B5ACB", "#E94F92", "#4BB9DD", "#F4A62A", "#6F55BD"]},
+                      "legend": {} if show_legend else None},
             "tooltip": [
                 {"field": "縣市", "type": "nominal"},
                 {"field": "年度", "type": "ordinal"},
                 {"field": "實質工資", "type": "quantitative", "format": ",d", "title": "實質月提繳工資（元）"},
                 {"field": "名目工資", "type": "quantitative", "format": ",d", "title": "名目月提繳工資（元）"},
             ],
+        },
+        "config": {
+            "background": PAPER,
+            "view": {"fill": PAPER, "stroke": None},
+            "font": FONT,
+            "axis": {"labelColor": MUTED, "titleColor": INK, "domainColor": "#E2E5EC", "gridColor": GRID},
+            "legend": {"labelColor": INK, "titleColor": INK},
         },
     }
 
@@ -253,9 +306,9 @@ def render_map(selected_period):
     month_data = data[(data["year"] == year) & (data["month"] == month)].copy()
 
     bar_frames = []
-    series = [("出生人數", "births", [231, 111, 81], -0.018),
-              ("男性出生人數", "male_births", [54, 117, 136], 0),
-              ("女性出生人數", "female_births", [244, 114, 69], 0.018)]
+    series = [("出生人數", "births", [233, 79, 146], -0.018),
+              ("男性出生人數", "male_births", [75, 185, 221], 0),
+              ("女性出生人數", "female_births", [244, 166, 42], 0.018)]
     for name, column, color, offset in series:
         bars = month_data.copy()
         bars["bar_type"] = name
@@ -281,7 +334,7 @@ def render_map(selected_period):
         initial_view_state=pdk.ViewState(latitude=23.8, longitude=120.9, zoom=5.5, pitch=45, bearing=-12),
         map_style="https://basemaps.cartocdn.com/gl/positron-nolabels-gl-style/style.json",
         tooltip={"html": "<b>{county}</b><br/>年月：{year}-{month}<br/>{bar_type}：{metric_value}",
-                 "style": {"backgroundColor": "#14213d", "color": "#fff"}},
+                 "style": {"backgroundColor": "#30384A", "color": "#FFFFFF"}},
     )
     event = st.pydeck_chart(deck, use_container_width=True, height=360,
                             on_select="rerun", selection_mode="single-object", key="birth_map")
@@ -302,14 +355,17 @@ def render_home():
     with map_col:
         with st.container(key="home_map_panel"):
             controls = st.container()
+            map_explanation = (
+                "上方年月滑桿可切換資料月份；每個縣市的三根柱分別代表出生人數、男嬰數與女嬰數，柱高代表人數，滑鼠停留可看詳細數值。"
+                "點選縣市後，右側會切換為該縣市的可生育女性人口與實質薪資圖表。"
+            )
             selected_on_map, map_month, period_label = render_map(st.session_state["map_period"])
             if selected_on_map in COUNTIES:
                 st.session_state["selected_county"] = selected_on_map
             county = st.session_state.get("selected_county", "臺北市")
 
             with controls:
-                st.markdown(f"#### 目前檢視縣市：{county}")
-                st.caption("點選中間地圖的縣市，右側會同步顯示適用於該縣市的圖表。")
+                render_home_heading(f"目前檢視縣市：{county}", map_explanation)
 
             chosen_month = map_month[map_month["county"] == county]
             if not chosen_month.empty:
@@ -322,28 +378,39 @@ def render_home():
 
     with chart_col:
         county = st.session_state.get("selected_county", "臺北市")
-        st.markdown("<div style='height: 1.5rem'></div>", unsafe_allow_html=True)
-        with st.container(height=560, border=False, key="home_topic_scroll_v2"):
-            st.markdown("**可生育女性人口**")
-            st.plotly_chart(county_fertile_fig(county, height=300), use_container_width=True,
-                            config={"displayModeBar": False})
-            st.markdown("**實質薪資**")
-            wage_data = county_wages(county)
-            if wage_data.empty:
-                st.info(f"沒有 {county} 的實質薪資資料。")
-            else:
-                st.vega_lite_chart(wage_data, wage_chart_spec([county], height=220),
-                                   use_container_width=True)
+        with st.container(height=600, border=False, key="home_topic_scroll_v2"):
+            with st.container(key="home_fertile_card"):
+                render_home_heading(
+                    "可生育女性人口",
+                    "橫軸是年份；紫色區域顯示可生育女性佔總人口比例，粉紅線顯示粗出生率。"
+                    "左側縱軸為人口比例（%），右側縱軸為粗出生率（‰），兩者刻度不同，請分別看趨勢。",
+                    heading_class="home-chart-heading",
+                )
+                st.plotly_chart(county_fertile_fig(county, height=360, show_legend=False, show_title=False), use_container_width=True,
+                                config={"displayModeBar": False})
+            with st.container(key="home_wage_card"):
+                render_home_heading(
+                    "實質薪資",
+                    "橫軸是年度，縱軸是實質月提繳工資（2021 年幣值，元／月）。名目工資已依全國 CPI 換算，"
+                    "調整物價變動後可比較不同年度的實質工資水準。",
+                    heading_class="home-chart-heading",
+                )
+                wage_data = county_wages(county)
+                if wage_data.empty:
+                    st.info(f"沒有 {county} 的實質薪資資料。")
+                else:
+                    st.vega_lite_chart(wage_data, wage_chart_spec([county], height=240, show_legend=False),
+                                       use_container_width=True)
 
 
-def render_birthrate():
-    st.markdown(f"## 出生率")
+def render_birthrate(key_prefix="", show_summary=True, show_table=True):
+    st.markdown(f"## 台灣各縣市出生率變動趨勢")
     # st.caption("以全台灣為預設，可切換查看單一縣市；粗出生率單位為每千人。")
     data = load_fertile_data()
     counties = ["全台灣"] + sorted(data["county"].unique())
     county_col, year_col = st.columns(2)
     with county_col:
-        county = st.selectbox("選擇縣市", counties, index=0, key="birthrate_county",
+        county = st.selectbox("選擇縣市", counties, index=0, key=f"{key_prefix}birthrate_county",
                               label_visibility="collapsed")
     if county == "全台灣":
         # Use the source's nationwide totals so the two cities absent from the
@@ -361,52 +428,64 @@ def render_birthrate():
     with year_col:
         start, end = st.slider("年份範圍", int(county_data["year"].min()), int(county_data["year"].max()),
                                (int(county_data["year"].min()), int(county_data["year"].max())),
-                               key="birthrate_year_range", label_visibility="collapsed")
+                               key=f"{key_prefix}birthrate_year_range", label_visibility="collapsed")
     view = county_data[county_data["year"].between(start, end)]
-    latest = view.iloc[-1]
-    metrics = st.columns(4 if "fertile_women" in county_data.columns else 3, gap="large")
+    if show_summary:
+        latest = view.iloc[-1]
+        metrics = st.columns(4 if "fertile_women" in county_data.columns else 3, gap="large")
 
-    def centered_birthrate_value(column, label, value):
-        column.markdown(
-            f'<div style="width:100%;min-height:5rem;display:flex;flex-direction:column;'
-            f'align-items:center;justify-content:center;text-align:center;">'
-            f'<div style="width:100%;font-size:0.95rem;line-height:1.4;">{label}</div>'
-            f'<div style="width:100%;font-size:2.2rem;font-weight:600;line-height:1.25;">{value}</div>'
-            f'</div>',
-            unsafe_allow_html=True,
-        )
+        def centered_birthrate_value(column, label, value):
+            column.markdown(
+                f'<div style="width:100%;min-height:5rem;display:flex;flex-direction:column;'
+                f'align-items:center;justify-content:center;text-align:center;">'
+                f'<div style="width:100%;font-size:0.95rem;line-height:1.4;">{label}</div>'
+                f'<div style="width:100%;font-size:2.2rem;font-weight:600;line-height:1.25;">{value}</div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
 
-    centered_birthrate_value(metrics[0], f"{int(latest['year'])} 年出生數",
-                             f"{int(latest['births']):,} 人")
-    population_label = "推估年中人口" if county == "全台灣" else "年中人口"
-    centered_birthrate_value(metrics[1], f"{int(latest['year'])} 年{population_label}",
-                             f"{int(latest['mid_year_population']):,} 人")
-    centered_birthrate_value(metrics[2], f"{int(latest['year'])} 年粗出生率",
-                             f"{latest['birth_rate_permille']:.2f} ‰")
-    if "fertile_women" in latest.index:
-        centered_birthrate_value(metrics[3], f"{int(latest['year'])} 年可生育女性",
-                                 f"{int(latest['fertile_women']):,} 人")
+        centered_birthrate_value(metrics[0], f"{int(latest['year'])} 年出生數",
+                                 f"{int(latest['births']):,} 人")
+        population_label = "推估年中人口" if county == "全台灣" else "年中人口"
+        centered_birthrate_value(metrics[1], f"{int(latest['year'])} 年{population_label}",
+                                 f"{int(latest['mid_year_population']):,} 人")
+        centered_birthrate_value(metrics[2], f"{int(latest['year'])} 年粗出生率",
+                                 f"{latest['birth_rate_permille']:.2f} ‰")
+        if "fertile_women" in latest.index:
+            centered_birthrate_value(metrics[3], f"{int(latest['year'])} 年可生育女性",
+                                     f"{int(latest['fertile_women']):,} 人")
 
     fig = px.line(view, x="year", y="birth_rate_permille", markers=True,
                   labels={"year": "年份", "birth_rate_permille": "粗出生率（‰）"},
                   color_discrete_sequence=[COLORS["birth"]])
-    st.plotly_chart(chart_layout(fig, 400), use_container_width=True)
-    table_columns = ["year", "births", "mid_year_population", "birth_rate_permille"]
-    if "fertile_women" in view.columns:
-        table_columns.insert(3, "fertile_women")
-    display_table = view[table_columns].rename(columns={
-        "year": "年份", "births": "出生數", "mid_year_population": "年中人口",
-        "fertile_women": "可生育女性人口", "birth_rate_permille": "粗出生率（‰）",
-    })
-    centered_table = display_table.style.set_properties(**{"text-align": "center"}).set_table_styles(
-        [{"selector": "th", "props": [("text-align", "center")]}]
-    )
-    st.dataframe(centered_table, use_container_width=True, hide_index=True)
+    with st.container(border=False, key="birthrate_chart_panel"):
+        read_tip = (
+            "折線上的點代表各年度；橫軸是年份，縱軸是粗出生率（每千人）。上方可選縣市與年份範圍，數據卡顯示所選範圍最後一年的統計值。"
+            if show_summary else
+            "折線上的點代表各年度；橫軸是年份，縱軸是粗出生率（每千人）。上方可選縣市與年份範圍，圖表會依選取的期間更新。"
+        )
+        render_read_tip(
+            read_tip + "選擇全台灣時，數據採全國年度統計。"
+        )
+        st.plotly_chart(chart_layout(fig, 400), use_container_width=True)
+
+    if show_table:
+        with st.expander("檢視數據明細"):
+            table_columns = ["year", "births", "mid_year_population", "birth_rate_permille"]
+            if "fertile_women" in view.columns:
+                table_columns.insert(3, "fertile_women")
+            display_table = view[table_columns].rename(columns={
+                "year": "年份", "births": "出生數", "mid_year_population": "年中人口",
+                "fertile_women": "可生育女性人口", "birth_rate_permille": "粗出生率（‰）",
+            })
+            centered_table = pink_table_header(display_table.style.set_properties(**{"text-align": "center"}).set_table_styles(
+                [{"selector": "th", "props": [("text-align", "center")]}]
+            ))
+            st.dataframe(centered_table, use_container_width=True, hide_index=True)
 
 
 def render_house():
-    st.markdown(f"## 房價")
-    st.caption("比較各縣市房價所得比與年粗出生率；泡泡大小代表新生兒數。")
+    st.markdown(f"## 台灣各縣市房價變動趨勢")
     data = load_house_birth_data()
     years = sorted(data["西元年"].dropna().astype(int).unique().tolist())
     mode_col, period_col = st.columns(2)
@@ -454,7 +533,7 @@ def render_house():
             animated_data,
             x="年平均房價所得比", y="annual_cbr", color="行政區分類", size="annual_births",
             animation_frame="西元年", animation_group="縣市", hover_name="縣市",
-            size_max=48, color_discrete_map={"六都": "#3182ce", "其他縣市": "#ed8936"},
+            size_max=48, color_discrete_map={"六都": COLORS["house"], "其他縣市": COLORS["birth"]},
             hover_data={"行政區分類": True, "annual_births": ":,.0f", "male_births": ":,.0f",
                         "female_births": ":,.0f", "sex_ratio": ":.1f", "西元年": False},
             labels={"年平均房價所得比": "年平均房價所得比（倍）", "annual_cbr": "年粗出生率（‰）",
@@ -466,15 +545,15 @@ def render_house():
         fig = go.Figure()
         max_births = max(float(plot_df["annual_births"].max()), 1)
         size_ref = 2 * max_births / (48 ** 2)
-        color_by_group = {"六都": "#3182ce", "其他縣市": "#ed8936"}
+        color_by_group = {"六都": COLORS["house"], "其他縣市": COLORS["birth"]}
         for group, rows in plot_df.groupby("行政區分類", sort=False):
             custom = rows[["統計期間", "annual_births", "male_births", "female_births", "sex_ratio", "統計年數"]].to_numpy()
             fig.add_trace(go.Scatter(
                 x=rows["年平均房價所得比"], y=rows["annual_cbr"], text=rows["縣市"],
                 customdata=custom, mode="markers", name=group,
                 marker=dict(size=rows["annual_births"], sizemode="area", sizeref=size_ref, sizemin=8,
-                            color=color_by_group.get(group, "#718096"), opacity=0.78,
-                            line=dict(color="white", width=1)),
+                            color=color_by_group.get(group, COLORS["fertile"]), opacity=0.82,
+                            line=dict(color=PAPER, width=1)),
                 hovertemplate=(
                     "<b>%{text}</b><br>行政區分類：" + group + "<br>統計期間：%{customdata[0]}<br>"
                     "房價所得比：%{x:.2f} 倍<br>年粗出生率：%{y:.2f} ‰<br>"
@@ -492,36 +571,44 @@ def render_house():
             fig.add_trace(go.Scatter(
                 x=x_line, y=slope * x_line + intercept, mode="lines",
                 name=f"全臺線性趨勢線 (r = {corr_r:.2f})",
-                line=dict(color="#4A5568", width=2, dash="dash"), hoverinfo="skip",
+                line=dict(color=C_GRAY, width=2, dash="dash"), hoverinfo="skip",
             ))
 
     fig.update_layout(
         height=420, template="plotly_white", hovermode="closest",
+        font=dict(family=FONT, color=INK), paper_bgcolor=PAPER, plot_bgcolor=PAPER,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, title_text=""),
-        xaxis=dict(showgrid=True, gridcolor="#EDF2F7", zeroline=False),
-        yaxis=dict(showgrid=True, gridcolor="#EDF2F7", zeroline=False),
+        xaxis=dict(showgrid=True, gridcolor=GRID, zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=INK)),
+        yaxis=dict(showgrid=True, gridcolor=GRID, zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=INK)),
         margin=dict(l=40, r=30, t=80, b=50),
     )
-    st.plotly_chart(fig, use_container_width=True)
+    with st.container(border=False, key="house_chart_panel"):
+        render_read_tip(
+            "每個點代表一個縣市：橫軸是房價所得比，縱軸是年粗出生率，泡泡大小代表新生兒數，顏色區分六都與其他縣市。"
+            "指定年度與多年平均模式會依勾選狀態顯示全臺線性趨勢；歷年動態播放模式可用播放列觀察各縣市逐年變化。"
+            "趨勢呈現相關性，不能單獨解讀為因果。"
+        )
+        st.plotly_chart(fig, use_container_width=True)
 
-    display_df = plot_df[["縣市", "行政區分類", "年平均房價所得比", "annual_cbr", "annual_births",
-                            "male_births", "female_births", "sex_ratio"]].rename(columns={
-        "縣市": "縣市", "年平均房價所得比": "房價所得比 (倍)", "annual_cbr": "年粗出生率 (‰)",
-        "annual_births": "新生兒總數 (人)", "male_births": "男嬰數 (人)",
-        "female_births": "女嬰數 (人)", "sex_ratio": "性別比",
-    }).sort_values("房價所得比 (倍)", ascending=False)
-    centered = display_df.style.format({
-        "房價所得比 (倍)": "{:.2f}", "年粗出生率 (‰)": "{:.2f}",
-        "新生兒總數 (人)": "{:,.0f}", "男嬰數 (人)": "{:,.0f}",
-        "女嬰數 (人)": "{:,.0f}", "性別比": "{:.1f}",
-    }).set_properties(**{"text-align": "center"}).set_table_styles(
-        [{"selector": "th", "props": [("text-align", "center")] }]
-    )
-    st.dataframe(centered, use_container_width=True, hide_index=True)
+    with st.expander("檢視數據明細"):
+        display_df = plot_df[["縣市", "行政區分類", "年平均房價所得比", "annual_cbr", "annual_births",
+                                "male_births", "female_births", "sex_ratio"]].rename(columns={
+            "縣市": "縣市", "年平均房價所得比": "房價所得比 (倍)", "annual_cbr": "年粗出生率 (‰)",
+            "annual_births": "新生兒總數 (人)", "male_births": "男嬰數 (人)",
+            "female_births": "女嬰數 (人)", "sex_ratio": "性別比",
+        }).sort_values("房價所得比 (倍)", ascending=False)
+        centered = display_df.style.format({
+            "房價所得比 (倍)": "{:.2f}", "年粗出生率 (‰)": "{:.2f}",
+            "新生兒總數 (人)": "{:,.0f}", "男嬰數 (人)": "{:,.0f}",
+            "女嬰數 (人)": "{:,.0f}", "性別比": "{:.1f}",
+        }).set_properties(**{"text-align": "center"}).set_table_styles(
+            [{"selector": "th", "props": [("text-align", "center")] }]
+        )
+        st.dataframe(pink_table_header(centered), use_container_width=True, hide_index=True)
 
 
 def render_fertile():
-    st.markdown(f"## 各縣市人口結構與出生率趨勢")
+    st.markdown(f"## 台灣各縣市人口結構與出生率趨勢")
     data = load_fertile_data()
     counties = sorted(data["county"].unique())
     default_idx = counties.index("宜蘭縣") if "宜蘭縣" in counties else 0
@@ -544,7 +631,7 @@ def render_fertile():
         delta_html = ""
         if delta is not None:
             amount, text = delta
-            color = "#b23a48" if amount < 0 else "#14804a"
+            color = "#CB3F7D" if amount < 0 else "#5D9A70"
             delta_html = (
                 f'<div style="margin-top:0.35rem;color:{color};font-size:0.9rem;">'
                 f'{text}</div>'
@@ -569,20 +656,25 @@ def render_fertile():
                 f"{int(latest['births']):,} 人")
 
     st.write("")
-    st.plotly_chart(county_fertile_fig(county, height=400, year_range=(start, end)), use_container_width=True)
-    
-    display_df = view[["year", "mid_year_population", "fertile_women", "fertile_ratio_pct", "births",
-                        "birth_rate_permille"]].copy()
-    display_df.columns = ["年份", "年中總人口", "可生育女性人口", "可生育女性佔比(%)", "出生數", "粗出生率(‰)"]
-    centered = display_df.style.set_properties(**{"text-align": "center"}).set_table_styles(
-        [{"selector": "th", "props": [("text-align", "center")]}]
-    )
-    st.dataframe(centered, use_container_width=True, hide_index=True)
+    with st.container(border=False, key="fertile_chart_panel"):
+        render_read_tip(
+            "橫軸為年份。左側縱軸顯示人口結構比例，可生育女性與其他人口合計為 100%；右側縱軸顯示粗出生率（‰）。"
+            "紫色區域代表可生育女性佔比，粉紅線代表出生率。兩者使用不同刻度，請分別觀察各自的變化趨勢。"
+        )
+        st.plotly_chart(county_fertile_fig(county, height=400, year_range=(start, end)), use_container_width=True)
+
+    with st.expander("檢視數據明細"):
+        display_df = view[["year", "mid_year_population", "fertile_women", "fertile_ratio_pct", "births",
+                            "birth_rate_permille"]].copy()
+        display_df.columns = ["年份", "年中總人口", "可生育女性人口", "可生育女性佔比(%)", "出生數", "粗出生率(‰)"]
+        centered = display_df.style.set_properties(**{"text-align": "center"}).set_table_styles(
+            [{"selector": "th", "props": [("text-align", "center")]}]
+        )
+        st.dataframe(pink_table_header(centered), use_container_width=True, hide_index=True)
 
 
 def render_wages():
     st.markdown(f"## 台灣各縣市實質月提繳工資")
-    st.caption("2016–2025 年｜勞退新制平均月提繳工資，以全國 CPI 換算為 2021 年新台幣。")
     path = ROOT / "縣市工資與物價.xlsx"
     if not path.exists():
         st.error("請將「縣市工資與物價.xlsx」放在 app.py 的同一個資料夾。")
@@ -595,38 +687,36 @@ def render_wages():
         st.info("請選擇至少一個縣市以顯示折線圖。")
         return
     view = data[data["縣市"].isin(selected)]
-    st.markdown("<div style='height: 2rem'></div>", unsafe_allow_html=True)
-    st.vega_lite_chart(view, wage_chart_spec(selected, height=380), use_container_width=True)
+    with st.container(border=False, key="wage_main_chart_panel"):
+        render_read_tip(
+            "橫軸是年度，縱軸是實質月提繳工資（2021 年幣值，元／月）。每條線代表上方多選框中的一個縣市。"
+            "名目月提繳工資已依全國 CPI 換算，調整物價變動後可比較不同年度的實質工資水準。"
+        )
+        st.vega_lite_chart(view, wage_chart_spec(selected, height=380), use_container_width=True)
 
 
 def render_marriage():
-    st.markdown(f"## 結婚率與出生率")
+    st.markdown(f"## 台灣結婚率變動趨勢")
     nat, legit, intl = load_marriage_data()
 
     def style(fig, height=430, legend=True):
         fig.update_layout(
-            height=height, font=dict(family=FONT, size=14), margin=dict(l=10, r=10, t=30, b=10),
-            plot_bgcolor="white", hovermode="x unified" if legend else "closest",
+            height=height, margin=dict(l=10, r=10, t=30, b=10),
+            plot_bgcolor=PAPER, paper_bgcolor=PAPER, hovermode="x unified" if legend else "closest",
+            font=dict(family=FONT, size=14, color=INK),
             legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""),
         )
-        fig.update_xaxes(showgrid=False, linecolor="#cccccc")
-        fig.update_yaxes(gridcolor="#eeeeee", zeroline=False)
+        fig.update_xaxes(showgrid=False, linecolor="#E2E5EC", tickfont=dict(color=MUTED), title_font=dict(color=INK))
+        fig.update_yaxes(gridcolor=GRID, zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=INK))
         return fig
 
     def show_chart(number, kind, title, fig, explanation, table=None, key=None):
-        tooltip_text = html.escape(explanation.replace("**", ""))
-        st.markdown(
-            f'<div class="marriage-chart-heading">'
-            '<span class="marriage-read-tip" tabindex="0" role="button" aria-label="怎麼讀">'
-            '<span class="marriage-read-tip-icon">?</span>'
-            f'<span class="marriage-read-tip-bubble"><strong>怎麼讀：</strong> {tooltip_text}</span>'
-            '</span></div>',
-            unsafe_allow_html=True,
-        )
-        st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
+        with st.container(border=False, key=f"marriage_chart_{number}_panel"):
+            render_read_tip(explanation)
+            st.plotly_chart(fig, width="stretch", key=key, config={"displaylogo": False})
         if table is not None:
             with st.expander("查看本圖資料表"):
-                st.dataframe(table, hide_index=True, use_container_width=True)
+                st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
     def corr_text(r):
         absolute = abs(r)
@@ -650,9 +740,9 @@ def render_marriage():
                     hovertemplate="%{y:.2f}‰")
     for year in DRAGON_YEARS:
         if years[0] <= year <= years[1]:
-            fig.add_vline(x=year, line=dict(color="#cccccc", dash="dot", width=1))
+            fig.add_vline(x=year, line=dict(color="#D8C9BB", dash="dot", width=1))
             fig.add_annotation(x=year, y=1, yref="paper", text="龍年", showarrow=False,
-                                font=dict(size=11, color="#666"), yanchor="bottom")
+                                font=dict(size=11, color=MUTED), yanchor="bottom")
     fig.update_yaxes(title="每千人口（‰）", rangemode="tozero")
     table = d[["year", "marriages", "cmr", "births", "cbr"]].rename(columns={
         "year": "年", "marriages": "結婚對數", "cmr": "粗結婚率‰", "births": "出生數", "cbr": "粗出生率‰"})
@@ -674,7 +764,7 @@ def render_marriage():
         if year in d.year.values:
             row = d[d.year == year].iloc[0]
             fig.add_annotation(x=row.cmr, y=row.cbr, text=str(year), showarrow=False,
-                                yshift=12, font=dict(size=11, color="#444"))
+                                yshift=12, font=dict(size=11, color=INK))
     r_text = corr_text(r) if pd.notna(r) else "相關係數無法計算"
     show_chart(2, f"散點圖", f"每一年的粗結婚率 vs 粗出生率（{years[0]}–{years[1]}，{r_text}）",
                 style(fig, legend=False),
@@ -682,7 +772,7 @@ def render_marriage():
                 "但相關不等於因果：兩者都可能同時受到經濟、人口結構等因素影響。",
                 key="marriage_chart_2")
     with st.expander("查看粗結婚率與粗出生率資料表"):
-        st.dataframe(table, hide_index=True, use_container_width=True)
+        st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
     # 圖 7：婚生與非婚生出生數
     st.divider()
@@ -692,10 +782,10 @@ def render_marriage():
     d = legit[legit.year.between(*year_range)]
     fig = go.Figure()
     fig.add_scatter(x=d.year, y=d.marital, name="婚生", stackgroup="one",
-                    line=dict(color=C_MARRY, width=0.5), fillcolor="rgba(37,125,224,0.75)",
+                    line=dict(color=C_MARRY, width=0.5), fillcolor="rgba(128,86,200,0.72)",
                     hovertemplate="%{y:,.0f} 人")
     fig.add_scatter(x=d.year, y=d.nonmarital, name="非婚生", stackgroup="one",
-                    line=dict(color=C_BIRTH, width=0.5), fillcolor="rgba(244,114,48,0.9)",
+                    line=dict(color=C_BIRTH, width=0.5), fillcolor="rgba(233,79,146,0.84)",
                     hovertemplate="%{y:,.0f} 人")
     fig.update_yaxes(title="出生數（人）", tickformat=",")
     style(fig)
@@ -717,24 +807,24 @@ def render_marriage():
     latest = world.set_index("country").nonmarital_share
     groups = {"台灣": (["台灣"], C_BIRTH), "日本、南韓": (["日本", "南韓"], C_THIRD)}
     named = [country for countries, _ in groups.values() for country in countries]
-    groups["其他國家"] = (world.loc[~world.country.isin(named), "country"].tolist(), "#c4c4c4")
+    groups["其他國家"] = (world.loc[~world.country.isin(named), "country"].tolist(), "#C8BDB4")
     fig = go.Figure()
     for name, (countries, color) in groups.items():
         group_data = world[world.country.isin(countries)]
         fig.add_bar(x=group_data.nonmarital_share, y=group_data.label, orientation="h", name=name,
                     marker_color=color, customdata=group_data[["source"]],
                     hovertemplate="%{y}：%{x:.1f}%<br>來源：%{customdata[0]}<extra></extra>")
-    fig.add_vline(x=oecd_avg.nonmarital_share, line=dict(color="#555555", dash="dash", width=1.5))
+    fig.add_vline(x=oecd_avg.nonmarital_share, line=dict(color="#A0958C", dash="dash", width=1.5))
     for row in world.itertuples():
         fig.add_annotation(x=row.nonmarital_share, y=row.label, text=f"{row.nonmarital_share:.1f}",
-                            showarrow=False, xanchor="left", xshift=2, bgcolor="white", borderpad=0,
-                            font=dict(size=12, color="#333333"))
+                            showarrow=False, xanchor="left", xshift=2, bgcolor=PAPER, borderpad=0,
+                            font=dict(size=12, color=INK))
     fig.add_annotation(x=oecd_avg.nonmarital_share, y=1.5, xanchor="left", xshift=6, showarrow=False,
                         text=f"OECD 平均 {oecd_avg.nonmarital_share:.1f}%（{oecd_avg.year}）",
-                        font=dict(size=13, color="#444444"))
+                        font=dict(size=13, color=INK))
     style(fig, 1020)
     fig.update_layout(hovermode="closest", bargap=0.25)
-    fig.update_xaxes(title="非婚生占全部出生數的比例（%）", range=[0, 95], showgrid=True, gridcolor="#eeeeee")
+    fig.update_xaxes(title="非婚生占全部出生數的比例（%）", range=[0, 95], showgrid=True, gridcolor=GRID)
     fig.update_yaxes(categoryorder="array", categoryarray=world.label.tolist(), showgrid=False,
                         tickfont=dict(size=12), dtick=1)
     low = world[(world.nonmarital_share < 10) & ~world.country.isin(named)]
@@ -753,8 +843,8 @@ def render_marriage():
 
 
 def render_age():
-    st.markdown(f"## 各年齡段生育比例")
-    st.markdown("<div style='height: 1.5rem'></div>", unsafe_allow_html=True)
+    st.markdown(f"## 台灣各年齡段生育比例")
+    st.markdown("<div style='height: 0.5rem'></div>", unsafe_allow_html=True)
 
     data = load_age_data()
     years = list(data.columns[2:])
@@ -766,13 +856,211 @@ def render_age():
         st.info("請至少選擇一個年份以顯示圖表。")
         return
 
-    st.markdown("<div style='height: 2.5rem'></div>", unsafe_allow_html=True)
-    st.area_chart(data, x="年齡", y=selected_years, stack=stack_style)
+    age_palette = ["#8B5ACB", "#E94F92", "#4BB9DD", "#F4A62A", "#8354C7", "#E982B1", "#69C9E0"]
+    with st.container(border=False, key="age_chart_panel"):
+        render_read_tip(
+            "橫軸為年齡層，縱軸為每千名婦女生育率（‰），不同顏色代表所選年份。Layered 顯示實際生育率；Center 將面積置於中心線上下，適合觀察形狀變化；"
+            "Normalize 會把各年齡層的年份數值標準化為比例，適合比較相對分布，數值不再是實際生育率。"
+        )
+        st.area_chart(data, x="年齡", y=selected_years, stack=stack_style,
+                      color=age_palette[:len(selected_years)])
 
+
+st.session_state.setdefault("right_birthrate_drawer_open", False)
 
 with st.sidebar:
     st.markdown(
         """<style>
+        :root {
+            --ui-page: #FCECF4;
+            --ui-paper: #FFFFFF;
+            --ui-surface: #FBFCFE;
+            --ui-sidebar: #FFFFFF;
+            --ui-ink: #30384A;
+            --ui-muted: #858B99;
+            --ui-primary: #E94F92;
+            --ui-primary-dark: #CB3F7D;
+            --ui-border: #ECEEF3;
+            --ui-shadow: 0 10px 28px rgba(50, 58, 78, 0.08);
+        }
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"] {
+            background: var(--ui-page) !important;
+            color: var(--ui-ink) !important;
+        }
+        [data-testid="stHeader"] {
+            background: rgba(252, 236, 244, 0.92) !important;
+        }
+        .st-key-right_birthrate_drawer_trigger {
+            position: fixed !important;
+            top: 5rem !important;
+            right: 1.5rem !important;
+            z-index: 10000 !important;
+            width: fit-content !important;
+            max-width: calc(100vw - 3rem) !important;
+        }
+        .st-key-right_birthrate_drawer_trigger [data-testid="stBaseButton-secondary"] {
+            border: 1px solid #D95599 !important;
+            border-radius: 999px !important;
+            background: #E94F92 !important;
+            color: #FFFFFF !important;
+            box-shadow: 0 6px 18px rgba(50, 58, 78, 0.16);
+        }
+        .st-key-right_birthrate_drawer_panel {
+            position: fixed !important;
+            top: 8.25rem !important;
+            right: 1.5rem !important;
+            bottom: 1.5rem !important;
+            left: auto !important;
+            width: var(--right-birthrate-drawer-width, min(560px, 44vw)) !important;
+            max-width: calc(100vw - 2rem) !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+            z-index: 9999 !important;
+            padding: 20px;
+            background: var(--ui-paper);
+            border: 1px solid var(--ui-border);
+            border-radius: 1rem !important;
+            box-shadow: var(--ui-shadow);
+            overflow-y: auto !important;
+        }
+        .st-key-right_birthrate_drawer_panel h2 {
+            margin-bottom: 0.5rem !important;
+            font-size: 1.35rem !important;
+            line-height: 1.35 !important;
+        }
+        .st-key-right_birthrate_drawer_panel .st-key-birthrate_chart_panel {
+            margin-top: 0.5rem !important;
+        }
+        [data-testid="stMainBlockContainer"] {
+            color: var(--ui-ink) !important;
+        }
+        [data-testid="stMainBlockContainer"] h1,
+        [data-testid="stMainBlockContainer"] h2,
+        [data-testid="stMainBlockContainer"] h3,
+        [data-testid="stMainBlockContainer"] h4 {
+            color: var(--ui-ink) !important;
+            letter-spacing: -0.025em;
+        }
+        [data-testid="stMainBlockContainer"] [data-testid="stCaptionContainer"],
+        [data-testid="stMainBlockContainer"] small {
+            color: var(--ui-muted) !important;
+        }
+        section[data-testid="stSidebar"] > div {
+            background: var(--ui-sidebar) !important;
+            border-right: 1px solid var(--ui-border);
+        }
+        section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+        section[data-testid="stSidebar"] [data-testid="stWidgetLabel"],
+        section[data-testid="stSidebar"] h1,
+        section[data-testid="stSidebar"] p {
+            color: var(--ui-ink) !important;
+        }
+        section[data-testid="stSidebar"] h1 {
+            font-weight: 700;
+            letter-spacing: -0.035em;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label {
+            border-radius: 0.8rem !important;
+            color: #646B7A !important;
+            transition: background-color 140ms ease, color 140ms ease;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+            background: #FFF0F6 !important;
+            color: var(--ui-primary-dark) !important;
+            box-shadow: inset 3px 0 0 var(--ui-primary), 0 3px 10px rgba(50, 58, 78, 0.06);
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
+            background: #FFF7FA !important;
+        }
+        [data-testid="stWidgetLabel"] p,
+        [data-testid="stWidgetLabel"] label {
+            color: var(--ui-muted) !important;
+        }
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="input"] > div,
+        div[data-baseweb="textarea"] > div {
+            background: var(--ui-paper) !important;
+            border-color: var(--ui-border) !important;
+            border-radius: 0.8rem !important;
+            color: var(--ui-ink) !important;
+        }
+        div[data-baseweb="select"] span,
+        div[data-baseweb="select"] input,
+        div[data-baseweb="input"] input {
+            color: var(--ui-ink) !important;
+        }
+        div[data-testid="stSlider"] [data-baseweb="slider"] [role="slider"] {
+            background: var(--ui-primary) !important;
+            border-color: var(--ui-primary) !important;
+        }
+        div[data-testid="stCheckbox"] label,
+        div[data-testid="stRadio"] label {
+            color: var(--ui-ink) !important;
+        }
+        [data-testid="stBaseButton-secondary"],
+        [data-testid="stBaseButton-primary"] {
+            border-radius: 0.75rem !important;
+        }
+        [data-testid="stBaseButton-secondary"] {
+            background: var(--ui-paper) !important;
+            border-color: var(--ui-border) !important;
+            color: var(--ui-primary-dark) !important;
+        }
+        [data-testid="stBaseButton-primary"] {
+            background: linear-gradient(110deg, #E94F92, #8B5ACB) !important;
+            border-color: #D95599 !important;
+            color: #FFFFFF !important;
+        }
+        [data-testid="stMetric"] {
+            background: var(--ui-paper) !important;
+            border: 1px solid var(--ui-border) !important;
+            border-radius: 1rem !important;
+            box-shadow: inset 0 3px 0 var(--ui-primary), var(--ui-shadow);
+        }
+        [data-testid="stMetricLabel"],
+        [data-testid="stMetricLabel"] p {
+            color: var(--ui-muted) !important;
+        }
+        [data-testid="stMetricValue"] {
+            color: var(--ui-ink) !important;
+        }
+        .st-key-home_map_panel [data-testid="stMetric"] {
+            box-sizing: border-box !important;
+            padding: 10px !important;
+        }
+        .st-key-home_map_panel [data-testid="stMetricLabel"],
+        .st-key-home_map_panel [data-testid="stMetricLabel"] p {
+            font-size: 0.65rem !important;
+            line-height: 1.05 !important;
+        }
+        .st-key-home_map_panel [data-testid="stMetricValue"] {
+            font-size: 1.35rem !important;
+            line-height: 1.25 !important;
+        }
+        [data-testid="stDataFrame"],
+        [data-testid="stTable"] {
+            border: 1px solid var(--ui-border) !important;
+            border-radius: 0.9rem !important;
+            overflow: hidden !important;
+            box-shadow: 0 5px 18px rgba(50, 58, 78, 0.06);
+        }
+        [data-testid="stDataFrame"] [role="columnheader"],
+        [data-testid="stTable"] thead th {
+            background: var(--ui-primary) !important;
+            color: #FFFFFF !important;
+        }
+        [data-testid="stExpander"] {
+            background: rgba(255, 255, 255, 0.88) !important;
+            border: 1px solid var(--ui-border) !important;
+            border-radius: 0.9rem !important;
+        }
+        [data-testid="stAlert"] {
+            border-radius: 0.9rem !important;
+        }
+        hr {
+            border-color: var(--ui-border) !important;
+        }
         [data-testid="stMainBlockContainer"] {
             padding-top: 3.5rem !important;
             padding-left: 2rem !important;
@@ -783,6 +1071,7 @@ with st.sidebar:
             box-sizing: border-box !important;
             overflow-x: hidden !important;
         }
+        .st-emotion-cache-10p9htt { height: 0.8rem !important; }
         div[data-testid="column"] { min-width: 0 !important; }
         section[data-testid="stSidebar"] { width: 220px !important; min-width: 220px !important; }
         section[data-testid="stSidebar"] > div { width: 220px !important; }
@@ -794,9 +1083,115 @@ with st.sidebar:
             box-sizing: border-box !important;
         }
         .home_topic_scroll_v2 {
-            padding-top: 3rem !important;
+            padding-top: 1.5rem !important;
+        }
+        .st-key-home_topic_scroll_v2,
+        .st-key-home_topic_scroll_v2 * {
+            scrollbar-width: none !important;
+            -ms-overflow-style: none !important;
+        }
+        .st-key-home_topic_scroll_v2::-webkit-scrollbar,
+        .st-key-home_topic_scroll_v2 *::-webkit-scrollbar {
+            display: none !important;
+            width: 0 !important;
+            height: 0 !important;
         }
         .st-key-birth_map iframe { max-width: 100% !important; }
+        .st-key-home_map_panel,
+        .st-key-home_topic_scroll_v2,
+        .st-key-home_fertile_card,
+        .st-key-home_wage_card,
+        .st-key-wage_main_chart_panel {
+            box-sizing: border-box !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+        [data-testid="stMainBlockContainer"] :is(
+            [data-testid="stPlotlyChart"],
+            [data-testid="stVegaLiteChart"],
+            [data-testid="stArrowVegaLiteChart"],
+            [data-testid="stAreaChart"]
+        ) {
+            display: block;
+            box-sizing: border-box !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+        [data-testid="stMainBlockContainer"] :is(
+            [data-testid="stPlotlyChart"],
+            [data-testid="stVegaLiteChart"],
+            [data-testid="stArrowVegaLiteChart"],
+            [data-testid="stAreaChart"]
+        ) iframe {
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+        }
+        [data-testid="stMainBlockContainer"] :is(
+            [data-testid="stPlotlyChart"],
+            [data-testid="stVegaLiteChart"],
+            [data-testid="stArrowVegaLiteChart"],
+            [data-testid="stAreaChart"]
+        ) svg,
+        [data-testid="stMainBlockContainer"] :is(
+            [data-testid="stPlotlyChart"],
+            [data-testid="stVegaLiteChart"],
+            [data-testid="stArrowVegaLiteChart"],
+            [data-testid="stAreaChart"]
+        ) canvas {
+            max-width: 100% !important;
+        }
+        .st-key-home_map_panel {
+            background: var(--ui-paper);
+            border: 1px solid var(--ui-border);
+            border-radius: 1.15rem;
+            box-shadow: var(--ui-shadow);
+            padding: 20px;
+        }
+        .st-key-home_topic_scroll_v2 {
+            background: transparent !important;
+            border: 0 !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+        }
+        .st-key-home_fertile_card,
+        .st-key-home_wage_card {
+            background: var(--ui-paper);
+            border: 1px solid var(--ui-border);
+            border-radius: 1.15rem;
+            box-shadow: var(--ui-shadow);
+            box-sizing: border-box;
+            margin-bottom: 16px;
+            padding: 20px;
+        }
+        .st-key-wage_main_chart_panel {
+            background: var(--ui-paper);
+            border: 1px solid var(--ui-border);
+            border-radius: 1.15rem;
+            box-shadow: var(--ui-shadow);
+            box-sizing: border-box;
+            padding: 20px;
+        }
+        .st-key-birthrate_chart_panel,
+        .st-key-house_chart_panel,
+        .st-key-fertile_chart_panel,
+        .st-key-marriage_chart_1_panel,
+        .st-key-marriage_chart_2_panel,
+        .st-key-marriage_chart_7_panel,
+        .st-key-marriage_chart_9_panel,
+        .st-key-age_chart_panel {
+            background: var(--ui-paper);
+            border: 1px solid var(--ui-border);
+            border-radius: 1.15rem;
+            box-shadow: var(--ui-shadow);
+            box-sizing: border-box;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100% !important;
+            padding: 20px;
+        }
         .marriage-chart-heading {
             width: 100%;
             display: flex;
@@ -810,6 +1205,21 @@ with st.sidebar:
             font-size: 1.2rem;
             line-height: 1.4;
         }
+        .home-inline-heading {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin: 0 0 0.35rem;
+        }
+        .home-inline-heading h4 {
+            min-width: 0;
+            margin: 0;
+            line-height: 1.4;
+        }
+        .home-map-heading h4 { font-size: 1.2rem; }
+        .home-chart-heading h4 { font-size: 1rem; }
         .marriage-read-tip {
             position: relative;
             display: inline-flex;
@@ -823,9 +1233,9 @@ with st.sidebar:
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            border: 1px solid #64748b;
+            border: 1px solid #E8C7D5;
             border-radius: 50%;
-            color: #475569;
+            color: #CB3F7D;
             font-size: 0.9rem;
             font-weight: 700;
             cursor: help;
@@ -844,13 +1254,13 @@ with st.sidebar:
             overflow-y: auto;
             padding: 0.8rem 1rem;
             border-radius: 0.55rem;
-            background: #1f2937;
-            color: white;
+            background: #30384A;
+            color: #FFFFFF;
             font-size: 0.9rem;
             font-weight: 400;
             line-height: 1.55;
             white-space: normal;
-            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+            box-shadow: 0 8px 24px rgba(50, 58, 78, 0.20);
             transition: opacity 120ms ease;
             pointer-events: none;
         }
@@ -865,6 +1275,49 @@ with st.sidebar:
     )
     st.title("台灣出生率因素")
     page = st.radio("導覽", PAGES, label_visibility="collapsed")
+    right_birthrate_pages = {"房價", "實質薪資", "各年齡段生育比例"}
+    if page not in right_birthrate_pages:
+        st.session_state["right_birthrate_drawer_open"] = False
+    if st.session_state["right_birthrate_drawer_open"] and page in right_birthrate_pages:
+        st.markdown(
+            """<style>
+            :root { --right-birthrate-drawer-width: min(560px, 44vw); }
+            section[data-testid="stSidebar"] { display: none !important; }
+            [data-testid="stSidebarCollapsedControl"] { display: none !important; }
+            [data-testid="stAppViewContainer"] [data-testid="stMain"] {
+                width: calc(100% - var(--right-birthrate-drawer-width) - 3rem) !important;
+                max-width: calc(100% - var(--right-birthrate-drawer-width) - 3rem) !important;
+                min-width: 0 !important;
+                flex: 0 0 calc(100% - var(--right-birthrate-drawer-width) - 3rem) !important;
+                margin-left: 0 !important;
+                margin-right: auto !important;
+                box-sizing: border-box !important;
+            }
+            [data-testid="stMainBlockContainer"] {
+                width: 100% !important;
+                max-width: 100% !important;
+                overflow: visible !important;
+            }
+            @media (max-width: 900px) {
+                :root { --right-birthrate-drawer-width: min(360px, 45vw); }
+            }
+            </style>""",
+            unsafe_allow_html=True,
+        )
+
+if page in right_birthrate_pages:
+    with st.container(key="right_birthrate_drawer_trigger"):
+        is_drawer_open = st.session_state["right_birthrate_drawer_open"]
+        if st.button(
+            "出生率" if is_drawer_open else "出生率",
+            icon=":material/close:" if is_drawer_open else ":material/query_stats:",
+            key="right_birthrate_drawer_toggle",
+        ):
+            st.session_state["right_birthrate_drawer_open"] = not is_drawer_open
+            st.rerun()
+    if st.session_state["right_birthrate_drawer_open"]:
+        with st.container(key="right_birthrate_drawer_panel"):
+            render_birthrate(key_prefix="right_drawer_", show_summary=False, show_table=False)
 
 if page == "首頁":
     render_home()
