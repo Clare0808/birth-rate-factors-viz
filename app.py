@@ -1,6 +1,7 @@
 from pathlib import Path
 import html
 
+import altair as alt
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -719,6 +720,19 @@ def render_marriage():
             with st.expander("查看本圖資料表"):
                 st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
+    def st_version_toggle(name):
+        """在圖下方放一顆按鈕：按一下展開 Streamlit 版，再按一下收回。回傳目前是否展開。"""
+        state_key = f"{name}_show_st"
+
+        def flip():
+            st.session_state[state_key] = not st.session_state.get(state_key, False)
+
+        is_open = st.session_state.get(state_key, False)
+        st.button("收起 Streamlit 版" if is_open else "顯示 Streamlit 版",
+                  icon=":material/expand_less:" if is_open else ":material/expand_more:",
+                  key=f"{name}_st_toggle", on_click=flip)
+        return is_open
+
     def corr_text(r):
         absolute = abs(r)
         strength = ("非常強" if absolute >= .8 else "強" if absolute >= .6 else
@@ -747,10 +761,35 @@ def render_marriage():
     fig.update_yaxes(title="每千人口（‰）", rangemode="tozero")
     table = d[["year", "marriages", "cmr", "births", "cbr"]].rename(columns={
         "year": "年", "marriages": "結婚對數", "cmr": "粗結婚率‰", "births": "出生數", "cbr": "粗出生率‰"})
-    show_chart(1, "折線圖", "粗結婚率與粗出生率（全國）", style(fig),
-                "兩條線單位相同（每千人口），可直接比較。注意兩線越來越接近：1975 年出生率是結婚率的 2.4 倍，"
-                "到 2025 年幾乎相等，表示「每對結婚對應的出生數」也在減少。",
-                key="marriage_chart_1")
+    explanation_1 = ("兩條線單位相同（每千人口），可直接比較。注意兩線越來越接近：1975 年出生率是結婚率的 2.4 倍，"
+                     "到 2025 年幾乎相等，表示「每對結婚對應的出生數」也在減少。")
+    show_chart(1, "折線圖", "粗結婚率與粗出生率（全國）", style(fig), explanation_1, key="marriage_chart_1")
+
+    # Streamlit 版（st.altair_chart），按按鈕才顯示
+    if st_version_toggle("marriage_chart_1"):
+        line_data = d.melt(id_vars="year", value_vars=["cmr", "cbr"], var_name="指標", value_name="每千人口")
+        line_data["指標"] = line_data["指標"].map({"cmr": "粗結婚率", "cbr": "粗出生率"})
+        year_x = alt.X("year:Q", title="年", scale=alt.Scale(domain=list(years), zero=False, nice=False),
+                       axis=alt.Axis(format="d", grid=False))
+        lines = alt.Chart(line_data).mark_line(strokeWidth=2, point=alt.OverlayMarkDef(size=18)).encode(
+            x=year_x,
+            # 上方多留 15% 空白，讓「龍年」字樣不會壓到線
+            y=alt.Y("每千人口:Q", title="每千人口（‰）",
+                    scale=alt.Scale(domain=[0, line_data["每千人口"].max() * 1.15], nice=False)),
+            color=alt.Color("指標:N", scale=alt.Scale(domain=["粗結婚率", "粗出生率"], range=[C_MARRY, C_BIRTH]),
+                            legend=alt.Legend(orient="top", title=None)),
+            tooltip=[alt.Tooltip("year:Q", title="年", format="d"), alt.Tooltip("指標:N"),
+                     alt.Tooltip("每千人口:Q", title="每千人口（‰）", format=".2f")],
+        )
+        # 龍年：垂直虛線＋文字
+        dragon = pd.DataFrame({"year": [y for y in DRAGON_YEARS if years[0] <= y <= years[1]]})
+        dragon_rules = alt.Chart(dragon).mark_rule(color="#D8C9BB", strokeDash=[3, 3]).encode(x=year_x)
+        dragon_labels = alt.Chart(dragon).mark_text(text="龍年", baseline="top", dy=4, fontSize=11, color=MUTED).encode(
+            x=year_x, y=alt.value(0))
+        with st.container(border=False, key="marriage_chart_1_st_panel"):
+            render_read_tip(explanation_1 + "灰色虛線標示龍年。")
+            st.altair_chart((dragon_rules + dragon_labels + lines).properties(height=430),
+                            key="marriage_chart_1_st")
 
     r = d.cmr.corr(d.cbr)
     fig = px.scatter(d, x="cmr", y="cbr", color="year", color_continuous_scale=BLUE_SEQ[1:],
@@ -790,11 +829,27 @@ def render_marriage():
                     hovertemplate="%{y:,.0f} 人")
     fig.update_yaxes(title="出生數（人）", tickformat=",")
     style(fig)
-    explanation = ("整塊面積是每年總出生數，藍色是婚生、橘色是非婚生。總出生數從 40 萬人以上降到約 10 萬人，"
-                   "但橘色始終只是薄薄一層——出生數的減少幾乎全部來自婚生子女的減少。")
+    explanation = ("整塊面積是每年總出生數，紫色是婚生、粉紅色是非婚生。總出生數從 40 萬人以上降到約 10 萬人，"
+                   "但粉紅色始終只是薄薄一層——出生數的減少幾乎全部來自婚生子女的減少。")
     table = d[["year", "total", "marital", "nonmarital", "abandoned"]].rename(columns={
         "year": "年", "total": "出生數", "marital": "婚生", "nonmarital": "非婚生", "abandoned": "無依兒童"})
-    show_chart(7, "區域圖（堆疊）", "出生數：婚生 vs 非婚生", fig, explanation, table, "marriage_chart_7")
+    show_chart(7, "區域圖（堆疊）", "出生數：婚生 vs 非婚生", fig, explanation, key="marriage_chart_7")
+
+    # Streamlit 版（st.area_chart），按按鈕才顯示
+    if st_version_toggle("marriage_chart_7"):
+        chart_data = d[["year", "marital", "nonmarital"]].rename(
+            columns={"year": "年", "marital": "婚生", "nonmarital": "非婚生"})
+        # 轉成日期，橫軸才會顯示 1976 而不是 1,976
+        chart_data["年"] = pd.to_datetime(chart_data["年"].astype(str), format="%Y")
+        with st.container(border=False, key="marriage_chart_7_st_panel"):
+            render_read_tip(explanation)
+            st.area_chart(
+                chart_data, x="年", y=["非婚生", "婚生"], stack=True,  # y 的順序決定堆疊：排前面的疊在上方
+                color=[C_BIRTH, C_MARRY], x_label="年", y_label="出生數（人）", height=430,
+                alt="台灣每年出生數：婚生遠多於非婚生，總出生數的下降幾乎都來自婚生子女減少",
+            )
+    with st.expander("查看本圖資料表"):
+        st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
     # 圖 9：跨國非婚生比例
     st.divider()
@@ -1179,6 +1234,8 @@ with st.sidebar:
         .st-key-house_chart_panel,
         .st-key-fertile_chart_panel,
         .st-key-marriage_chart_1_panel,
+        .st-key-marriage_chart_1_st_panel,
+        .st-key-marriage_chart_7_st_panel,
         .st-key-marriage_chart_2_panel,
         .st-key-marriage_chart_7_panel,
         .st-key-marriage_chart_9_panel,
