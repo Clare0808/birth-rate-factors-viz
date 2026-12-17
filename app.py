@@ -534,13 +534,17 @@ def render_house():
         fig = px.scatter(
             animated_data,
             x="年平均房價所得比", y="annual_cbr", color="行政區分類", size="annual_births",
-            animation_frame="西元年", animation_group="縣市", hover_name="縣市",
+            animation_frame="西元年", animation_group="縣市", hover_name="縣市",text="縣市",
             size_max=48, color_discrete_map={"六都": COLORS["house"], "其他縣市": COLORS["birth"]},
             hover_data={"行政區分類": True, "annual_births": ":,.0f", "male_births": ":,.0f",
                         "female_births": ":,.0f", "sex_ratio": ":.1f", "西元年": False},
             labels={"年平均房價所得比": "年平均房價所得比（倍）", "annual_cbr": "年粗出生率（‰）",
                     "annual_births": "新生兒數", "male_births": "男嬰數", "female_births": "女嬰數",
                     "sex_ratio": "新生兒性別比", "行政區分類": "行政區分類"},
+        )
+        fig.update_traces(
+            textposition="top center",
+            textfont=dict(size=11, color=INK),
         )
         fig.update_layout(hovermode="closest")
     else:
@@ -552,16 +556,12 @@ def render_house():
             custom = rows[["統計期間", "annual_births", "male_births", "female_births", "sex_ratio", "統計年數"]].to_numpy()
             fig.add_trace(go.Scatter(
                 x=rows["年平均房價所得比"], y=rows["annual_cbr"], text=rows["縣市"],
-                customdata=custom, mode="markers", name=group,
+                customdata=custom, mode="markers+text", name=group,
+                textposition="top center",
+                textfont=dict(size=11, color="#1A202C"),
                 marker=dict(size=rows["annual_births"], sizemode="area", sizeref=size_ref, sizemin=8,
                             color=color_by_group.get(group, COLORS["fertile"]), opacity=0.82,
                             line=dict(color=PAPER, width=1)),
-                hovertemplate=(
-                    "<b>%{text}</b><br>行政區分類：" + group + "<br>統計期間：%{customdata[0]}<br>"
-                    "房價所得比：%{x:.2f} 倍<br>年粗出生率：%{y:.2f} ‰<br>"
-                    "新生兒數：%{customdata[1]:,.0f} 人（男 %{customdata[2]:,.0f} / 女 %{customdata[3]:,.0f}）<br>"
-                    "新生兒性別比：%{customdata[4]:.1f}<br>統計年數：%{customdata[5]} 年<extra></extra>"
-                ),
             ))
 
         corr_r = plot_df["年平均房價所得比"].corr(plot_df["annual_cbr"])
