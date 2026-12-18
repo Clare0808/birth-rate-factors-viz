@@ -258,7 +258,9 @@ def county_fertile_fig(county, height=230, year_range=None, show_legend=True, sh
     return fig
 
 
-def wage_chart_spec(selected, height=380, show_legend=True):
+def wage_chart_spec(selected, height=380, show_legend=True, county_colors=None):
+    # 固定縣市與顏色的對應，只在圖例列出已選縣市。首頁沿用原本的紫色。
+    colors = [county_colors[name] for name in selected] if county_colors else [COLORS["wage"]]
     return {
         "mark": {"type": "line", "point": True},
         "height": height,
@@ -267,7 +269,7 @@ def wage_chart_spec(selected, height=380, show_legend=True):
             "y": {"field": "實質工資", "type": "quantitative",
                   "title": "元／月（2021 年幣值）", "scale": {"zero": False}},
             "color": {"field": "縣市", "type": "nominal", "sort": selected,
-                      "scale": {"range": ["#8B5ACB", "#E94F92", "#4BB9DD", "#F4A62A", "#6F55BD"]},
+                      "scale": {"domain": selected, "range": colors},
                       "legend": {} if show_legend else None},
             "tooltip": [
                 {"field": "縣市", "type": "nominal"},
@@ -675,7 +677,89 @@ def render_fertile():
         st.dataframe(pink_table_header(centered), use_container_width=True, hide_index=True)
 
 
+def render_wage_scatter(wages, county_colors):
+    st.markdown("### 實質薪資與粗出生率")
+    # 年度人口表未分列新竹市、嘉義市，統一用完整 12 個月的粗出生率估算。
+    annual = (
+        load_map_data().groupby(["year", "county"], as_index=False)
+        .agg(月份數=("month", "nunique"), 筆數=("month", "size"),
+             粗出生率=("crude_birth_rate_permille", lambda rates: rates.sum(min_count=12)))
+        .query("月份數 == 12 and 筆數 == 12")
+        .rename(columns={"year": "年度", "county": "縣市"})
+    )
+    paired = wages.merge(annual, on=["年度", "縣市"], validate="one_to_one").dropna(
+        subset=["實質工資", "粗出生率"]
+    )
+    if paired.empty:
+        st.info("目前沒有可配對的薪資與出生率資料。")
+        return
+    years = sorted(paired["年度"].unique().tolist())
+    year = st.select_slider("比較年度", options=years, value=years[-1], key="wage_scatter_year")
+    counties = st.multiselect("篩選縣市（留空顯示全部）", sorted(paired["縣市"].unique()),
+                              key="wage_scatter_counties")
+    view = paired[paired["年度"] == year]
+    if counties:
+        view = view[view["縣市"].isin(counties)]
+    if view.empty:
+        st.info("所選縣市在此年度沒有可比較的資料。")
+        return
+
+    x, y = view["實質工資"], view["粗出生率"]
+    names = view["縣市"].tolist()
+    layers = []
+    if len(view) >= 3 and x.nunique() > 1 and y.nunique() > 1:
+        layers.append({
+            "transform": [{"regression": "粗出生率", "on": "實質工資"}],
+            "mark": {"type": "line", "color": INK, "strokeDash": [6, 4], "strokeWidth": 2},
+        })
+        summary = f"皮爾森相關係數 r = {x.corr(y):.2f}"
+    else:
+        summary = "至少需 3 個縣市，且兩項數值各有變化，才顯示相關係數與趨勢線。"
+    layers.append({
+        "mark": {"type": "circle", "size": 150, "opacity": 0.9, "stroke": PAPER},
+        "encoding": {
+            "color": {"field": "縣市", "type": "nominal", "legend": None,
+                      "scale": {"domain": names, "range": [county_colors[name] for name in names]}},
+            "tooltip": [
+                {"field": "縣市", "type": "nominal"},
+                {"field": "年度", "type": "ordinal"},
+                {"field": "實質工資", "type": "quantitative", "format": ",d", "title": "實質月提繳工資（元）"},
+                {"field": "粗出生率", "type": "quantitative", "format": ".2f", "title": "估計粗出生率（‰）"},
+            ],
+        },
+    })
+    with st.container(key="wage_scatter_panel"):
+        st.markdown(f"**{year} 年 · {len(view)} 個縣市**　{summary}")
+        render_read_tip(
+            "每個點代表一個縣市。越往右，實質月提繳工資越高；越往上，粗出生率越高。"
+            "虛線是線性趨勢線。r 越接近 1 或 −1，正向或負向線性關係越強。相關不代表因果。"
+        )
+        st.vega_lite_chart(view, {
+            "height": 360,
+            "encoding": {
+                "x": {"field": "實質工資", "type": "quantitative", "scale": {"zero": False},
+                      "title": "實質月提繳工資（2021 年幣值，元／月）", "axis": {"format": ",d"}},
+                "y": {"field": "粗出生率", "type": "quantitative", "scale": {"zero": False},
+                      "title": "估計全年粗出生率（‰）"},
+            },
+            "layer": layers,
+            "config": {"font": FONT, "axis": {"gridColor": GRID}, "view": {"stroke": None}},
+        }, use_container_width=True)
+        st.caption(
+            "移到圓點上可查看縣市與數值。全年粗出生率以 12 個月的粗出生率加總估算，"
+            "因人口基數變動與四捨五入，可能與出生率頁的年度統計不同。"
+        )
+
+
 def render_wages():
+    county_colors = {
+        "新北市": "#1769AA", "臺北市": "#8B5ACB", "桃園市": "#E67E00", "臺中市": "#008577",
+        "臺南市": "#C43F79", "高雄市": "#C6352B", "基隆市": "#58758D", "新竹市": "#009BC2",
+        "嘉義市": "#78512E", "新竹縣": "#3646A2", "苗栗縣": "#76A32B", "彰化縣": "#AD8600",
+        "南投縣": "#186638", "雲林縣": "#913B98", "嘉義縣": "#E17468", "屏東縣": "#842446",
+        "宜蘭縣": "#37B598", "花蓮縣": "#475167", "臺東縣": "#B44E15", "澎湖縣": "#6299E0",
+        "金門縣": "#D55AC2", "連江縣": "#60522A",
+    }
     st.markdown(f"## 台灣各縣市實質月提繳工資")
     path = DATA_DIR / "縣市工資與物價.xlsx"
     if not path.exists():
@@ -687,14 +771,24 @@ def render_wages():
                               default=default_counties, key="wage_counties", label_visibility="collapsed")
     if not selected:
         st.info("請選擇至少一個縣市以顯示折線圖。")
-        return
+    else:
+        render_wage_lines(data, selected, county_colors)
+    render_wage_scatter(data, county_colors)
+
+
+def render_wage_lines(data, selected, county_colors):
     view = data[data["縣市"].isin(selected)]
     with st.container(border=False, key="wage_main_chart_panel"):
         render_read_tip(
-            "橫軸是年度，縱軸是實質月提繳工資（2021 年幣值，元／月）。每條線代表上方多選框中的一個縣市。"
-            "名目月提繳工資已依全國 CPI 換算，調整物價變動後可比較不同年度的實質工資水準。"
+            "橫軸是年度，縱軸是以 2021 年幣值計算的實質月提繳工資（元／月）。"
+            "實質月提繳工資＝名目月提繳工資 × 100 ÷ 當年全國消費者物價指數（CPI）。"
+            "折線上升表示扣除物價變動後，該縣市的月提繳工資購買力提高。"
         )
-        st.vega_lite_chart(view, wage_chart_spec(selected, height=380), use_container_width=True)
+        st.vega_lite_chart(view, wage_chart_spec(selected, county_colors=county_colors), use_container_width=True)
+        st.caption(
+            "每個縣市都有固定顏色，可在上方複選比較。將游標移到資料點上，可查看當年的名目與實質月提繳工資。"
+            "縣市依登記地分類，月提繳工資不等於實領薪資。"
+        )
 
 
 def render_marriage():
@@ -1157,7 +1251,8 @@ with st.sidebar:
         .st-key-home_topic_scroll_v2,
         .st-key-home_fertile_card,
         .st-key-home_wage_card,
-        .st-key-wage_main_chart_panel {
+        .st-key-wage_main_chart_panel,
+        .st-key-wage_scatter_panel {
             box-sizing: border-box !important;
             min-width: 0 !important;
             max-width: 100% !important;
@@ -1222,7 +1317,8 @@ with st.sidebar:
             margin-bottom: 16px;
             padding: 20px;
         }
-        .st-key-wage_main_chart_panel {
+        .st-key-wage_main_chart_panel,
+        .st-key-wage_scatter_panel {
             background: var(--ui-paper);
             border: 1px solid var(--ui-border);
             border-radius: 1.15rem;
