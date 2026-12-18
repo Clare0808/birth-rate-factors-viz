@@ -24,7 +24,6 @@ C_MARRY = "#8056C8"
 C_BIRTH = "#E94F92"
 C_THIRD = "#F4A62A"
 C_GRAY = "#9AA2B1"
-BLUE_SEQ = ["#F8C9DE", "#EF9CC2", "#E56FA9", "#C25EAE", "#9865C7", "#6F55BD"]
 PAPER = "#FFFFFF"
 PAGE_BG = "#FCECF4"
 INK = "#30384A"
@@ -888,18 +887,7 @@ def render_marriage():
                   key=f"{name}_st_toggle", on_click=flip)
         return is_open
 
-    def corr_text(r):
-        absolute = abs(r)
-        strength = ("非常強" if absolute >= .8 else "強" if absolute >= .6 else
-                    "中等" if absolute >= .4 else "弱" if absolute >= .2 else "幾乎沒有")
-        return f"r = {r:.2f}（{strength}的{'正' if r >= 0 else '負'}相關）" if absolute >= .2 else f"r = {r:.2f}（幾乎沒有相關）"
-
-    def trendline(x, y):
-        slope, intercept = np.polyfit(x, y, 1)
-        xs = np.linspace(min(x), max(x), 50)
-        return xs, slope * xs + intercept
-
-    # 圖 1 與圖 2 共用全國年份範圍
+    # 圖 1：粗結婚率與粗出生率
     st.markdown("#### 粗結婚率 vs 粗出生率")
     years = st.slider("年份範圍", 1975, 2025, (1975, 2025), key="marriage_national_years", label_visibility="collapsed")
     d = nat[nat.year.between(*years)]
@@ -946,26 +934,6 @@ def render_marriage():
             st.altair_chart((dragon_rules + dragon_labels + lines).properties(height=430),
                             key="marriage_chart_1_st")
 
-    r = d.cmr.corr(d.cbr)
-    fig = px.scatter(d, x="cmr", y="cbr", color="year", color_continuous_scale=BLUE_SEQ[1:],
-                        hover_data={"year": True, "cmr": ":.2f", "cbr": ":.2f"},
-                        labels={"cmr": "粗結婚率（‰）", "cbr": "粗出生率（‰）", "year": "年"})
-    fig.update_traces(marker=dict(size=10, line=dict(width=1, color="white")))
-    if len(d) >= 2:
-        xs, ys = trendline(d.cmr, d.cbr)
-        fig.add_scatter(x=xs, y=ys, mode="lines", line=dict(color=C_GRAY, dash="dash", width=2),
-                        name="趨勢線", hoverinfo="skip", showlegend=False)
-    for year in [1976, 2000, 2012, 2025]:
-        if year in d.year.values:
-            row = d[d.year == year].iloc[0]
-            fig.add_annotation(x=row.cmr, y=row.cbr, text=str(year), showarrow=False,
-                                yshift=12, font=dict(size=11, color=INK))
-    r_text = corr_text(r) if pd.notna(r) else "相關係數無法計算"
-    show_chart(2, f"散點圖", f"每一年的粗結婚率 vs 粗出生率（{years[0]}–{years[1]}，{r_text}）",
-                style(fig, legend=False),
-                "每個點是一年，顏色越深代表年份越近。點大致沿著灰色趨勢線排列，代表結婚率高的年份，出生率通常也高。"
-                "但相關不等於因果：兩者都可能同時受到經濟、人口結構等因素影響。",
-                key="marriage_chart_2")
     with st.expander("查看粗結婚率與粗出生率資料表"):
         st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
@@ -1006,7 +974,7 @@ def render_marriage():
     with st.expander("查看本圖資料表"):
         st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
-    # 圖 9：跨國非婚生比例
+    # 跨國非婚生比例
     st.divider()
     st.markdown("#### 跨國非婚生比例")
     st.caption("各國最新年份不同（標在國名旁），比較時請留意。美國採 CDC 數字，分母是全部出生數。"
@@ -1393,7 +1361,6 @@ with st.sidebar:
         .st-key-marriage_chart_1_panel,
         .st-key-marriage_chart_1_st_panel,
         .st-key-marriage_chart_7_st_panel,
-        .st-key-marriage_chart_2_panel,
         .st-key-marriage_chart_7_panel,
         .st-key-marriage_chart_9_panel,
         .st-key-age_chart_panel {
