@@ -611,6 +611,25 @@ def render_house():
         st.dataframe(pink_table_header(centered), use_container_width=True, hide_index=True)
 
 
+def metric_text(column, label, value, delta=None):
+    delta_html = ""
+    if delta is not None:
+        amount, text = delta
+        color = "#CB3F7D" if amount < 0 else "#5D9A70"
+        delta_html = (
+            f'<div style="margin-top:0.35rem;color:{color};font-size:0.9rem;">'
+            f'{text}</div>'
+        )
+    column.markdown(
+        f'<div style="width:100%;min-height:6rem;display:flex;flex-direction:column;'
+        f'align-items:center;justify-content:center;text-align:center;">'
+        f'<div style="width:100%;font-size:0.95rem;line-height:1.4;">{label}</div>'
+        f'<div style="width:100%;font-size:2.2rem;font-weight:600;line-height:1.25;">{value}</div>'
+        f'{delta_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
 def render_fertile():
     st.markdown(f"## 台灣各縣市人口結構與出生率趨勢")
     data = load_fertile_data()
@@ -630,24 +649,6 @@ def render_fertile():
     first = view.iloc[0]
     ratio_diff = latest["fertile_ratio_pct"] - first["fertile_ratio_pct"]
     birth_diff = latest["birth_rate_permille"] - first["birth_rate_permille"]
-
-    def metric_text(column, label, value, delta=None):
-        delta_html = ""
-        if delta is not None:
-            amount, text = delta
-            color = "#CB3F7D" if amount < 0 else "#5D9A70"
-            delta_html = (
-                f'<div style="margin-top:0.35rem;color:{color};font-size:0.9rem;">'
-                f'{text}</div>'
-            )
-        column.markdown(
-            f'<div style="width:100%;min-height:6rem;display:flex;flex-direction:column;'
-            f'align-items:center;justify-content:center;text-align:center;">'
-            f'<div style="width:100%;font-size:0.95rem;line-height:1.4;">{label}</div>'
-            f'<div style="width:100%;font-size:2.2rem;font-weight:600;line-height:1.25;">{value}</div>'
-            f'{delta_html}</div>',
-            unsafe_allow_html=True,
-        )
 
     metric_columns = st.columns(3, gap="large")
     metric_text(metric_columns[0], f"{int(latest['year'])} 年可生育女性佔比",
@@ -693,33 +694,83 @@ def render_wage_scatter(wages, county_colors):
     if paired.empty:
         st.info("目前沒有可配對的薪資與出生率資料。")
         return
-    years = sorted(paired["年度"].unique().tolist())
-    year = st.select_slider("比較年度", options=years, value=years[-1], key="wage_scatter_year")
-    counties = st.multiselect("篩選縣市（留空顯示全部）", sorted(paired["縣市"].unique()),
-                              key="wage_scatter_counties")
-    view = paired[paired["年度"] == year]
-    if counties:
-        view = view[view["縣市"].isin(counties)]
+    mode = st.radio("比較方式", ["同一年比較各縣市", "同一縣市比較歷年"],
+                    horizontal=True, key="wage_scatter_mode")
+    by_year = mode == "同一縣市比較歷年"
+    options = sorted(paired["縣市"].unique())
+    if by_year:
+        county = st.selectbox("比較縣市", options, index=options.index("臺北市") if "臺北市" in options else 0,
+                              key="wage_scatter_county")
+        history = paired[paired["縣市"] == county].sort_values("年度")
+        years = history["年度"].tolist()
+        start, end = st.select_slider("比較年份範圍", options=years, value=(years[0], years[-1]),
+                                      key="wage_scatter_period")
+        view = history[history["年度"].between(start, end)]
+        scope = f"{county} · {start}–{end} 年 · 每個點代表一個年度，顏色越深代表年份越近。"
+        question = f"在{county}，實質薪資較高的年份，粗出生率是否也較高？"
+        color = {"field": "年度", "type": "ordinal", "scale": {"scheme": {"name": "purples", "extent": [0.35, 1]}},
+                 "legend": {"orient": "bottom", "title": "年度"}}
+    else:
+        years = sorted(paired["年度"].unique().tolist())
+        year = st.select_slider("比較年度", options=years, value=years[-1], key="wage_scatter_year")
+        counties = st.multiselect("篩選縣市（留空顯示全部）", options, key="wage_scatter_counties")
+        view = paired[paired["年度"] == year]
+        if counties:
+            view = view[view["縣市"].isin(counties)]
+        names = view["縣市"].tolist()
+        scope = f"{year} 年 · 每個點代表一個縣市。{len(names)} 個縣市等權平均，年增減以相同縣市比較。"
+        question = f"{year} 年實質薪資較高的縣市，粗出生率是否也較高？"
+        color = {"field": "縣市", "type": "nominal", "legend": None,
+                 "scale": {"domain": names, "range": [county_colors[name] for name in names]}}
     if view.empty:
         st.info("所選縣市在此年度沒有可比較的資料。")
         return
 
     x, y = view["實質工資"], view["粗出生率"]
-    names = view["縣市"].tolist()
     layers = []
     if len(view) >= 3 and x.nunique() > 1 and y.nunique() > 1:
         layers.append({
             "transform": [{"regression": "粗出生率", "on": "實質工資"}],
             "mark": {"type": "line", "color": INK, "strokeDash": [6, 4], "strokeWidth": 2},
         })
-        summary = f"皮爾森相關係數 r = {x.corr(y):.2f}"
+        correlation = x.corr(y)
     else:
-        summary = "至少需 3 個縣市，且兩項數值各有變化，才顯示相關係數與趨勢線。"
+        correlation = None
+
+    st.caption(scope)
+    wage_delta = birth_delta = None
+    if by_year:
+        label, wage, rate = f"{end} 年", x.iloc[-1], y.iloc[-1]
+        if start != end:
+            wage_change, birth_change = wage - x.iloc[0], rate - y.iloc[0]
+            wage_delta = (wage_change, f"較 {start} 年 {wage_change:+,.0f} 元")
+            birth_delta = (birth_change, f"較 {start} 年 {birth_change:+.2f} ‰")
+    else:
+        label, wage, rate = "平均", x.mean(), y.mean()
+        previous = paired[(paired["年度"] == year - 1) & paired["縣市"].isin(names)]
+        if len(previous) == len(view):
+            wage_change = wage - previous["實質工資"].mean()
+            birth_change = rate - previous["粗出生率"].mean()
+            wage_delta = (wage_change, f"較上年 {wage_change:+,.0f} 元")
+            birth_delta = (birth_change, f"較上年 {birth_change:+.2f} ‰")
+
+    metrics = st.columns(3, gap="large")
+    metric_text(metrics[0], f"{label}實質月提繳工資", f"{wage:,.0f} 元", wage_delta)
+    metric_text(metrics[1], f"{label}估計粗出生率", f"{rate:.2f} ‰", birth_delta)
+    unit = "年度" if by_year else "縣市"
+    metric_text(metrics[2], f"{unit}間皮爾森相關係數 r", f"{correlation:.2f}" if correlation is not None else "—")
+    if correlation is None:
+        st.caption(f"至少需 3 個{unit}，且兩項數值各有變化，才顯示相關係數與趨勢線。")
+    else:
+        strength = abs(correlation)
+        degree = "強" if strength >= .7 else "中度" if strength >= .4 else "弱"
+        direction = "正" if correlation > 0 else "負"
+        meaning = f"呈{degree}{direction}相關" if strength >= .1 else "幾乎沒有線性相關"
+        st.caption(f"所選{unit}的實質薪資與粗出生率{meaning}。相關性無法證明因果關係。")
     layers.append({
         "mark": {"type": "circle", "size": 150, "opacity": 0.9, "stroke": PAPER},
         "encoding": {
-            "color": {"field": "縣市", "type": "nominal", "legend": None,
-                      "scale": {"domain": names, "range": [county_colors[name] for name in names]}},
+            "color": color,
             "tooltip": [
                 {"field": "縣市", "type": "nominal"},
                 {"field": "年度", "type": "ordinal"},
@@ -729,9 +780,8 @@ def render_wage_scatter(wages, county_colors):
         },
     })
     with st.container(key="wage_scatter_panel"):
-        st.markdown(f"**{year} 年 · {len(view)} 個縣市**　{summary}")
         render_read_tip(
-            "每個點代表一個縣市。越往右，實質月提繳工資越高；越往上，粗出生率越高。"
+            f"{question}越往右，實質月提繳工資越高；越往上，粗出生率越高。"
             "虛線是線性趨勢線。r 越接近 1 或 −1，正向或負向線性關係越強。相關不代表因果。"
         )
         st.vega_lite_chart(view, {
@@ -778,6 +828,17 @@ def render_wages():
 
 def render_wage_lines(data, selected, county_colors):
     view = data[data["縣市"].isin(selected)]
+    annual = view.groupby("年度")["實質工資"].mean().sort_index()
+    start, end = annual.index[0], annual.index[-1]
+    first, latest = annual.iloc[0], annual.iloc[-1]
+    change = latest - first
+    scope = selected[0] if len(selected) == 1 else f"所選 {len(selected)} 個縣市的等權平均"
+    st.caption(f"{scope} · 實質月提繳工資（2021 年幣值）")
+    metrics = st.columns(3, gap="large")
+    metric_text(metrics[0], f"{start} 年", f"{first:,.0f} 元")
+    metric_text(metrics[1], f"{end} 年", f"{latest:,.0f} 元")
+    metric_text(metrics[2], f"{start}–{end} 年累計變動", f"{change:+,.0f} 元",
+                (change, f"較 {start} 年 {change / first:+.2%}") if first else None)
     with st.container(border=False, key="wage_main_chart_panel"):
         render_read_tip(
             "橫軸是年度，縱軸是以 2021 年幣值計算的實質月提繳工資（元／月）。"
