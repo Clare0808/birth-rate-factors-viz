@@ -1,8 +1,6 @@
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
@@ -12,8 +10,6 @@ DATA = Path(__file__).parent / "marriage_data"
 C_MARRY = "#257de0"   # 結婚：藍
 C_BIRTH = "#f47230"   # 出生：橘
 C_THIRD = "#00b894"   # 第三條線：綠松
-C_GRAY = "#9c9c9c"
-BLUE_SEQ = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 FONT = "Noto Sans TC, Microsoft JhengHei, PingFang TC, WenQuanYi Zen Hei, sans-serif"
 DRAGON_YEARS = [1976, 1988, 2000, 2012, 2024]
 
@@ -47,18 +43,6 @@ def chart(no, kind, title, fig, how_to_read, table=None, key=None):
     if table is not None:
         with st.expander("查看本圖資料表"):
             st.dataframe(table, hide_index=True)
-
-
-def corr_text(r):
-    a = abs(r)
-    lvl = "非常強" if a >= .8 else "強" if a >= .6 else "中等" if a >= .4 else "弱" if a >= .2 else "幾乎沒有"
-    return f"r = {r:.2f}（{lvl}的{'正' if r >= 0 else '負'}相關）" if a >= .2 else f"r = {r:.2f}（幾乎沒有相關）"
-
-
-def trendline(x, y):
-    m, b = np.polyfit(x, y, 1)
-    xs = np.linspace(min(x), max(x), 50)
-    return xs, m * xs + b
 
 
 st.title("結婚率與出生率：精選圖表")
@@ -142,23 +126,3 @@ chart(1, "折線圖", "粗結婚率與粗出生率（全國）", style(fig),
       "到 2025 年幾乎相等，表示「每對結婚對應的出生數」也在減少。",
       d[["year", "marriages", "cmr", "births", "cbr"]].rename(columns={
           "year": "年", "marriages": "結婚對數", "cmr": "粗結婚率‰", "births": "出生數", "cbr": "粗出生率‰"}))
-
-# ---------------- 圖 2（和圖 1 共用年份滑桿） ----------------
-st.divider()
-r = d.cmr.corr(d.cbr)
-fig = px.scatter(d, x="cmr", y="cbr", color="year", color_continuous_scale=BLUE_SEQ[1:],
-                 hover_data={"year": True, "cmr": ":.2f", "cbr": ":.2f"},
-                 labels={"cmr": "粗結婚率（‰）", "cbr": "粗出生率（‰）", "year": "年"})
-fig.update_traces(marker=dict(size=10, line=dict(width=1, color="white")))
-xs, ys = trendline(d.cmr, d.cbr)
-fig.add_scatter(x=xs, y=ys, mode="lines", line=dict(color=C_GRAY, dash="dash", width=2),
-                name="趨勢線", hoverinfo="skip", showlegend=False)
-for y in [1976, 2000, 2012, 2025]:
-    if y in d.year.values:
-        row = d[d.year == y].iloc[0]
-        fig.add_annotation(x=row.cmr, y=row.cbr, text=str(y), showarrow=False,
-                           yshift=12, font=dict(size=11, color="#444"))
-chart(2, "散點圖", f"每一年的粗結婚率 vs 粗出生率（{yr[0]}–{yr[1]}，{corr_text(r)}）",
-      style(fig, legend=False),
-      "每個點是一年，顏色越深代表年份越近。點大致沿著灰色趨勢線排列，代表結婚率高的年份，出生率通常也高。"
-      "但相關不等於因果：兩者都可能同時受到經濟、人口結構等因素影響。")
