@@ -851,7 +851,7 @@ def render_marriage():
     with st.expander("查看本圖資料表"):
         st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
 
-    # 圖 9：跨國非婚生比例
+    # 跨國非婚生比例
     st.divider()
     st.markdown("#### 跨國非婚生比例")
     st.caption("各國最新年份不同（標在國名旁），比較時請留意。美國採 CDC 數字，分母是全部出生數。"
