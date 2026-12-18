@@ -117,6 +117,15 @@ def load_marriage_data():
     )
 
 
+@st.cache_data
+def load_marriage_county_data():
+    data_dir = DATA_DIR / "marriage_data"
+    return (
+        pd.read_csv(data_dir / "county_annual.csv"),
+        pd.read_csv(data_dir / "county_legitimacy.csv"),
+    )
+
+
 def chart_layout(fig, height=300):
     fig.update_layout(
         height=height,
@@ -854,6 +863,10 @@ def render_wage_lines(data, selected, county_colors):
 def render_marriage():
     st.markdown(f"## 台灣結婚率變動趨勢")
     nat, legit, intl = load_marriage_data()
+    county_rates, county_legit = load_marriage_county_data()
+
+    # 地區選單的選項：折線圖和區域圖各有一個選單，互不影響
+    areas = ["全國"] + county_legit["county"].unique().tolist()
 
     def style(fig, height=430, legend=True):
         fig.update_layout(
@@ -887,10 +900,17 @@ def render_marriage():
                   key=f"{name}_st_toggle", on_click=flip)
         return is_open
 
-    # 圖 1：粗結婚率與粗出生率
+    # 圖 1：粗結婚率與粗出生率（全國從 1975 年開始，縣市從 2010 年開始）
     st.markdown("#### 粗結婚率 vs 粗出生率")
-    years = st.slider("年份範圍", 1975, 2025, (1975, 2025), key="marriage_national_years", label_visibility="collapsed")
-    d = nat[nat.year.between(*years)]
+    area = st.selectbox("選擇地區", areas, key="marriage_area", label_visibility="collapsed")
+    if area != "全國":
+        nat = county_rates[county_rates["county"] == area]
+        st.caption("縣市資料從 2010 年開始（五都改制後統計範圍才一致）。")
+    first_year, last_year = int(nat["year"].min()), int(nat["year"].max())
+    years = st.slider("年份範圍", first_year, last_year, (first_year, last_year),
+                      key="marriage_national_years" if area == "全國" else "marriage_county_years",
+                      label_visibility="collapsed")
+    d = nat[nat["year"].between(*years)]
     fig = go.Figure()
     fig.add_scatter(x=d.year, y=d.cmr, name="粗結婚率", line=dict(color=C_MARRY, width=2),
                     hovertemplate="%{y:.2f}‰")
@@ -906,7 +926,11 @@ def render_marriage():
         "year": "年", "marriages": "結婚對數", "cmr": "粗結婚率‰", "births": "出生數", "cbr": "粗出生率‰"})
     explanation_1 = ("兩條線單位相同（每千人口），可直接比較。注意兩線越來越接近：1975 年出生率是結婚率的 2.4 倍，"
                      "到 2025 年幾乎相等，表示「每對結婚對應的出生數」也在減少。")
-    show_chart(1, "折線圖", "粗結婚率與粗出生率（全國）", style(fig), explanation_1, key="marriage_chart_1")
+    if area != "全國":
+        first, last = d.iloc[0], d.iloc[-1]
+        explanation_1 = (f"{area} {years[0]} 年到 {years[1]} 年，粗結婚率從 {first.cmr:.2f}‰ 變為 {last.cmr:.2f}‰，"
+                         f"粗出生率從 {first.cbr:.2f}‰ 變為 {last.cbr:.2f}‰。兩條線單位相同（每千人口），可直接比較。")
+    show_chart(1, "折線圖", f"粗結婚率與粗出生率（{area}）", style(fig), explanation_1, key="marriage_chart_1")
 
     # Streamlit 版（st.altair_chart），按按鈕才顯示
     if st_version_toggle("marriage_chart_1"):
@@ -940,9 +964,17 @@ def render_marriage():
     # 圖 7：婚生與非婚生出生數
     st.divider()
     st.markdown("#### 婚生 vs 非婚生")
-    st.caption("資料為「按登記日期」統計（此表按發生日期只從 1998 年開始）；2025 年按登記出生數 107,812 人，與按發生的 105,676 人略有差異。")
-    year_range = st.slider("年份範圍", 1976, 2025, (1976, 2025), key="marriage_legitimacy_years", label_visibility="collapsed")
-    d = legit[legit.year.between(*year_range)]
+    legit_area = st.selectbox("選擇地區", areas, key="marriage_legit_area", label_visibility="collapsed")
+    if legit_area == "全國":
+        st.caption("資料為「按登記日期」統計（此表按發生日期只從 1998 年開始）；2025 年按登記出生數 107,812 人，與按發生的 105,676 人略有差異。")
+    else:
+        legit = county_legit[county_legit["county"] == legit_area]
+        st.caption("資料為「按登記日期」統計，縣市資料從 1998 年開始。來源：內政部「出生人數婚生狀況─按區域別分」。")
+    first_year, last_year = int(legit["year"].min()), int(legit["year"].max())
+    year_range = st.slider("年份範圍", first_year, last_year, (first_year, last_year),
+                           key="marriage_legitimacy_years" if legit_area == "全國" else "marriage_county_legitimacy_years",
+                           label_visibility="collapsed")
+    d = legit[legit["year"].between(*year_range)]
     fig = go.Figure()
     fig.add_scatter(x=d.year, y=d.marital, name="婚生", stackgroup="one",
                     line=dict(color=C_MARRY, width=0.5), fillcolor="rgba(128,86,200,0.72)",
@@ -954,6 +986,11 @@ def render_marriage():
     style(fig)
     explanation = ("整塊面積是每年總出生數，紫色是婚生、粉紅色是非婚生。總出生數從 40 萬人以上降到約 10 萬人，"
                    "但粉紅色始終只是薄薄一層——出生數的減少幾乎全部來自婚生子女的減少。")
+    if legit_area != "全國":
+        first, last = d.iloc[0], d.iloc[-1]
+        explanation = (f"整塊面積是每年總出生數，紫色是婚生、粉紅色是非婚生。{legit_area} {year_range[0]} 年到 {year_range[1]} 年，"
+                       f"總出生數從 {first.total:,.0f} 人變為 {last.total:,.0f} 人，"
+                       f"非婚生比例從 {first.nonmarital / first.total:.1%} 變為 {last.nonmarital / last.total:.1%}。")
     table = d[["year", "total", "marital", "nonmarital", "abandoned"]].rename(columns={
         "year": "年", "total": "出生數", "marital": "婚生", "nonmarital": "非婚生", "abandoned": "無依兒童"})
     show_chart(7, "區域圖（堆疊）", "出生數：婚生 vs 非婚生", fig, explanation, key="marriage_chart_7")
@@ -969,7 +1006,7 @@ def render_marriage():
             st.area_chart(
                 chart_data, x="年", y=["非婚生", "婚生"], stack=True,  # y 的順序決定堆疊：排前面的疊在上方
                 color=[C_BIRTH, C_MARRY], x_label="年", y_label="出生數（人）", height=430,
-                alt="台灣每年出生數：婚生遠多於非婚生，總出生數的下降幾乎都來自婚生子女減少",
+                alt=f"{legit_area}每年出生數：婚生遠多於非婚生",
             )
     with st.expander("查看本圖資料表"):
         st.dataframe(pink_table_header(table.style), hide_index=True, use_container_width=True)
