@@ -143,28 +143,36 @@ def pink_table_header(styler):
     )
 
 
-def render_read_tip(explanation):
+READ_TIP_INDEX = 0
+
+
+def read_tip_markup(explanation):
+    global READ_TIP_INDEX
+    READ_TIP_INDEX += 1
+    anchor_name = f"--read-tip-{READ_TIP_INDEX}"
     tooltip_text = html.escape(explanation.replace("**", ""))
-    st.markdown(
-        '<div class="marriage-chart-heading">'
-        '<span class="marriage-read-tip" tabindex="0" role="button" aria-label="怎麼讀">'
+    return (
+        f'<span class="marriage-read-tip" style="anchor-name:{anchor_name};" tabindex="0" role="button" aria-label="怎麼讀">'
         '<span class="marriage-read-tip-icon">?</span>'
-        f'<span class="marriage-read-tip-bubble"><strong>怎麼讀：</strong> {tooltip_text}</span>'
-        '</span></div>',
+        f'<span class="marriage-read-tip-bubble" style="position-anchor:{anchor_name};">'
+        f'<strong>怎麼讀：</strong> {tooltip_text}</span>'
+        '</span>'
+    )
+
+
+def render_read_tip(explanation):
+    st.markdown(
+        f'<div class="marriage-chart-heading">{read_tip_markup(explanation)}</div>',
         unsafe_allow_html=True,
     )
 
 
 def render_home_heading(title, explanation, heading_class="home-map-heading"):
     title = html.escape(title)
-    tooltip_text = html.escape(explanation.replace("**", ""))
     st.markdown(
         f'<div class="home-inline-heading {heading_class}">'
         f'<h4>{title}</h4>'
-        '<span class="marriage-read-tip" tabindex="0" role="button" aria-label="怎麼讀">'
-        '<span class="marriage-read-tip-icon">?</span>'
-        f'<span class="marriage-read-tip-bubble"><strong>怎麼讀：</strong> {tooltip_text}</span>'
-        '</span></div>',
+        f'{read_tip_markup(explanation)}</div>',
         unsafe_allow_html=True,
     )
 
@@ -1245,12 +1253,14 @@ with st.sidebar:
             visibility: hidden;
             opacity: 0;
             position: absolute;
-            z-index: 9999;
+            z-index: 2147483647;
             left: auto;
             right: 0;
-            bottom: calc(100% + 0.55rem);
-            width: min(32rem, calc(100vw - 3rem));
-            max-width: calc(100vw - 3rem);
+            top: calc(100% + 0.55rem);
+            bottom: auto;
+            box-sizing: border-box;
+            width: min(32rem, calc(100vw - 2rem));
+            max-width: calc(100vw - 2rem);
             max-height: calc(100vh - 2rem);
             overflow-y: auto;
             padding: 0.8rem 1rem;
@@ -1264,6 +1274,16 @@ with st.sidebar:
             box-shadow: 0 8px 24px rgba(50, 58, 78, 0.20);
             transition: opacity 120ms ease;
             pointer-events: none;
+        }
+        @supports (position-anchor: --read-tip-test) and (position-area: top span-right) {
+            .marriage-read-tip-bubble {
+                position: fixed;
+                position-area: bottom span-right;
+                position-try-order: most-height;
+                position-try-fallbacks: flip-block, flip-inline;
+                top: auto;
+                right: auto;
+            }
         }
         .marriage-read-tip:hover .marriage-read-tip-bubble,
         .marriage-read-tip:focus .marriage-read-tip-bubble,
