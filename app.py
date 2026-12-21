@@ -116,7 +116,7 @@ def load_marriage_data():
         pd.read_csv(data_dir / "intl_nonmarital.csv"),
     )
 
-
+# 統一設定 Plotly 圖表樣式
 def chart_layout(fig, height=300):
     fig.update_layout(
         height=height,
@@ -131,7 +131,7 @@ def chart_layout(fig, height=300):
     fig.update_yaxes(gridcolor=GRID, zeroline=False, tickfont=dict(color=MUTED), title_font=dict(color=INK))
     return fig
 
-
+# 表格的標題列套用粉紅底色及白字
 def pink_table_header(styler):
     return styler.set_table_styles(
         [{"selector": "th", "props": [
@@ -145,7 +145,7 @@ def pink_table_header(styler):
 
 READ_TIP_INDEX = 0
 
-
+# 建立問號圖示和提示文字的 HTML
 def read_tip_markup(explanation):
     global READ_TIP_INDEX
     READ_TIP_INDEX += 1
@@ -159,14 +159,14 @@ def read_tip_markup(explanation):
         '</span>'
     )
 
-
+# 放進各主題的圖表卡片中
 def render_read_tip(explanation):
     st.markdown(
         f'<div class="marriage-chart-heading">{read_tip_markup(explanation)}</div>',
         unsafe_allow_html=True,
     )
 
-
+# 將提示圖示和標題排在同一列 (僅用於首頁)
 def render_home_heading(title, explanation, heading_class="home-map-heading"):
     title = html.escape(title)
     st.markdown(
@@ -264,7 +264,7 @@ def county_fertile_fig(county, height=230, year_range=None, show_legend=True, sh
                      tickfont=dict(color=COLORS["birth"]), showgrid=False, secondary_y=True)
     return fig
 
-
+# 產生 Vega-Lite 圖表規格 (不用程式碼說明怎麼畫圖)
 def wage_chart_spec(selected, height=380, show_legend=True):
     return {
         "mark": {"type": "line", "point": True},
@@ -292,9 +292,8 @@ def wage_chart_spec(selected, height=380, show_legend=True):
         },
     }
 
-
+# 回傳地圖的點擊事件
 def get_selected_county(event):
-    """Return the county value from Streamlit's PyDeck selection event, if any."""
     try:
         objects = event.selection.objects
         for records in objects.values():
@@ -307,7 +306,9 @@ def get_selected_county(event):
 
 def render_map(selected_period):
     data = load_map_data()
+
     period = data[["year", "month"]].drop_duplicates().sort_values(["year", "month"])
+
     labels = [f"{row.year}-{row.month:02d}" for row in period.itertuples(index=False)]
     label = st.select_slider("選擇年月", options=labels, value=selected_period,
                              key="map_period", label_visibility="collapsed")
@@ -315,9 +316,12 @@ def render_map(selected_period):
     month_data = data[(data["year"] == year) & (data["month"] == month)].copy()
 
     bar_frames = []
+
+    # 經緯度小幅度偏移，避免圖表重疊
     series = [("出生人數", "births", [233, 79, 146], -0.018),
               ("男性出生人數", "male_births", [75, 185, 221], 0),
               ("女性出生人數", "female_births", [244, 166, 42], 0.018)]
+    
     for name, column, color, offset in series:
         bars = month_data.copy()
         bars["bar_type"] = name
@@ -327,17 +331,21 @@ def render_map(selected_period):
         bar_frames.append(bars)
     map_data = pd.concat(bar_frames, ignore_index=True)
 
+    # 用 ColumnLayer 畫三維柱狀圖
     columns = pdk.Layer(
         "ColumnLayer", id="county-birth-columns", data=map_data,
         get_position="[longitude, latitude]", get_elevation="metric_value", elevation_scale=18,
         radius=500, get_fill_color="bar_color", pickable=True, auto_highlight=True,
         extruded=True, coverage=0.85,
     )
+
+    # 用 TextLayer 加上縣市標籤
     labels_layer = pdk.Layer(
         "TextLayer", data=month_data, get_position="[longitude, latitude]", get_text="county",
         get_size=13, get_color=[28, 39, 56, 255], get_pixel_offset=[0, -8],
         size_units="pixels", pickable=False,
     )
+
     deck = pdk.Deck(
         layers=[columns, labels_layer],
         initial_view_state=pdk.ViewState(latitude=23.8, longitude=120.9, zoom=5.5, pitch=45, bearing=-12),
@@ -345,8 +353,11 @@ def render_map(selected_period):
         tooltip={"html": "<b>{county}</b><br/>年月：{year}-{month}<br/>{bar_type}：{metric_value}",
                  "style": {"backgroundColor": "#30384A", "color": "#FFFFFF"}},
     )
+
+    # 顯示地圖並設定可以點選物件
     event = st.pydeck_chart(deck, use_container_width=True, height=360,
                             on_select="rerun", selection_mode="single-object", key="birth_map")
+
     return get_selected_county(event), month_data, label
 
 
@@ -355,11 +366,16 @@ def render_home():
     periods = data[["year", "month"]].drop_duplicates().sort_values(["year", "month"])
     latest = periods.iloc[-1]
     latest_label = f"{int(latest.year)}-{int(latest.month):02d}"
+
+    # 記住目前檢視的縣市
     if "selected_county" not in st.session_state:
         st.session_state["selected_county"] = "臺北市"
+
+    # 記住目前年月
     if "map_period" not in st.session_state:
         st.session_state["map_period"] = latest_label
 
+    # 首頁建立左右兩欄
     map_col, chart_col = st.columns([1.2, 1.1], gap="medium")
     with map_col:
         with st.container(key="home_map_panel"):
@@ -414,7 +430,7 @@ def render_home():
 
 def render_birthrate(key_prefix="", show_summary=True, show_table=True):
     st.markdown(f"## 台灣各縣市出生率變動趨勢")
-    # st.caption("以全台灣為預設，可切換查看單一縣市；粗出生率單位為每千人。")
+    
     data = load_fertile_data()
     counties = ["全台灣"] + sorted(data["county"].unique())
     county_col, year_col = st.columns(2)
@@ -422,12 +438,12 @@ def render_birthrate(key_prefix="", show_summary=True, show_table=True):
         county = st.selectbox("選擇縣市", counties, index=0, key=f"{key_prefix}birthrate_county",
                               label_visibility="collapsed")
     if county == "全台灣":
-        # Use the source's nationwide totals so the two cities absent from the
-        # county table are included. Population is inferred from births / CBR.
         national = load_marriage_data()[0]
         county_data = national[["year", "births", "cbr"]].rename(
             columns={"births": "births", "cbr": "birth_rate_permille"}
         ).copy()
+
+        # 用 出生數 × 1000 / 粗出生率 推估年中人口
         county_data["mid_year_population"] = (
             county_data["births"] * 1000 / county_data["birth_rate_permille"]
         )
@@ -1299,6 +1315,8 @@ with st.sidebar:
     right_birthrate_pages = {"房價", "實質薪資", "各年齡段生育比例"}
     if page not in right_birthrate_pages:
         st.session_state["right_birthrate_drawer_open"] = False
+
+    # 縮小主內容寬度
     if st.session_state["right_birthrate_drawer_open"] and page in right_birthrate_pages:
         st.markdown(
             """<style>
